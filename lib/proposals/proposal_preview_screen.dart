@@ -1,0 +1,102 @@
+import 'package:flutter/material.dart';
+
+import 'proposal.dart';
+import 'proposal_detail_screen.dart';
+import 'proposal_repository.dart';
+import 'transfer_list.dart';
+
+/// Shows a match before it is proposed. Open it from a match result (KAN-46).
+class ProposalPreviewScreen extends StatefulWidget {
+  const ProposalPreviewScreen({
+    super.key,
+    required this.participants,
+    required this.currentUserId,
+    required this.repository,
+  });
+
+  /// In trade order.
+  final List<TradeParticipant> participants;
+  final String currentUserId;
+  final ProposalRepository repository;
+
+  @override
+  State<ProposalPreviewScreen> createState() => _ProposalPreviewScreenState();
+}
+
+class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
+  bool _sending = false;
+  String? _error;
+
+  Future<void> _confirm() async {
+    // Two taps can arrive before the disabled button is drawn.
+    if (_sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    final Proposal proposal;
+    try {
+      proposal = await widget.repository.create(
+        [for (final p in widget.participants) p.listingId],
+        [for (final p in widget.participants) p.listingVersion],
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _error = proposalErrorMessage(error);
+      });
+      return;
+    }
+    if (!mounted) return;
+    // Another trader may have proposed this first, so the detail screen
+    // decides whether this user still has to answer.
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ProposalDetailScreen(
+          proposal: proposal,
+          currentUserId: widget.currentUserId,
+          repository: widget.repository,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Review trade')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TransferList(
+            participants: widget.participants,
+            currentUserId: widget.currentUserId,
+          ),
+          const SizedBox(height: 16),
+          const Text('Confirming accepts the trade for you. '
+              'It goes ahead once everyone else accepts.'),
+          if (_error case final error?) ...[
+            const SizedBox(height: 16),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _sending ? null : _confirm,
+            child: Text(_sending ? 'Sending…' : 'Confirm'),
+          ),
+          TextButton(
+            onPressed: _sending ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+}
