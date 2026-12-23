@@ -11,10 +11,54 @@ flutter pub get
 flutter analyze
 flutter test
 flutter devices
-flutter run
+flutter run --dart-define-from-file=server/.env
 ```
 
+The last command needs `server/.env`, described in the next section.
+
 Run the platform-generation step once, then commit the generated Android project. Teammates who clone the resulting repo start at `flutter pub get`. The Flutter tool may create default project files. Review `git diff` and keep this starter's `lib/main.dart`, `test/widget_test.dart`, and README.
+
+## Server and Supabase
+The app and the Node.js server (22 or newer) read the same settings. Create them once, then fill in the Supabase URL and publishable key:
+
+```powershell
+Copy-Item server/.env.example server/.env
+```
+
+Install, test and start the server:
+
+```powershell
+npm --prefix server install
+npm --prefix server test
+npm --prefix server start
+```
+
+The proposal requests return errors until the migrations are applied to your Supabase project.
+
+Database changes go in `supabase/migrations/`. With Docker running, these start a local database and apply every migration to it. The second command erases the local data:
+
+```powershell
+npx supabase@3 start
+npx supabase@3 db reset
+```
+
+Until KAN-36 adds the `listings` table, the proposals migration fails on its own. For local work, copy the stand-in table first. Do not commit the copy:
+
+```powershell
+Copy-Item server/e2e/listings_standin.sql supabase/migrations/20261201000000_listings.sql
+```
+
+To run the app on the Android emulator against the local database, override the address, because `127.0.0.1` there means the emulator itself:
+
+```powershell
+flutter run --dart-define-from-file=server/.env --dart-define=SUPABASE_URL=http://10.0.2.2:54321
+```
+
+The multi-account and race tests (KAN-48) create accounts, so they only run against the local database. Put the API URL and publishable key from `npx supabase@3 status` in `server/.env`, then run:
+
+```powershell
+npm --prefix server run test:e2e
+```
 
 ## Team workflow
 1. Open your Jira issue and move it to In Progress.
