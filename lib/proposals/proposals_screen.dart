@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'proposal.dart';
 import 'proposal_detail_screen.dart';
 import 'proposal_repository.dart';
+import 'proposal_widgets.dart';
 
 /// Sent and received proposals. The app shell provides the Scaffold.
 class ProposalsScreen extends StatefulWidget {
@@ -77,8 +78,7 @@ class _ProposalsScreenState extends State<ProposalsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           if (_error case final error?) ...[
-            Text(error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ErrorNotice(error),
             TextButton(onPressed: _retry, child: const Text('Try again')),
           ],
           if (proposals != null) ...[
@@ -100,20 +100,90 @@ class _ProposalsScreenState extends State<ProposalsScreen> {
   ) =>
       [
         Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
         if (proposals.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(emptyMessage),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Icons.inbox_outlined),
+              title: Text(emptyMessage),
+            ),
           ),
         for (final proposal in proposals)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(proposal.participants.map((p) => p.item).join(' → ')),
-            subtitle: Text(proposal.needsResponseFrom(widget.currentUserId)
-                ? 'Pending: needs your answer'
-                : statusLabel(proposal.status)),
-            trailing: const Icon(Icons.chevron_right),
+          _ProposalCard(
+            proposal: proposal,
+            needsAnswer: proposal.needsResponseFrom(widget.currentUserId),
             onTap: () => _open(proposal),
           ),
       ];
+}
+
+class _ProposalCard extends StatelessWidget {
+  const _ProposalCard({
+    required this.proposal,
+    required this.needsAnswer,
+    required this.onTap,
+  });
+
+  final Proposal proposal;
+  final bool needsAnswer;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = statusStyle(theme.colorScheme, proposal.status,
+        needsAnswer: needsAnswer);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 12,
+                  children: [
+                    Text(
+                      proposal.participants.map((p) => p.item).join(' → '),
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: style.background,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          Icon(style.icon, size: 16, color: style.foreground),
+                          Flexible(
+                            child: Text(
+                              needsAnswer
+                                  ? 'Pending: needs your answer'
+                                  : statusLabel(proposal.status),
+                              style: theme.textTheme.labelLarge
+                                  ?.copyWith(color: style.foreground),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right,
+                  color: theme.colorScheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

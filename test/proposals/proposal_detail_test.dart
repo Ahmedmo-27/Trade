@@ -51,6 +51,18 @@ void main() {
     });
   }
 
+  testWidgets('cancelling the confirmation does not decline', (tester) async {
+    await openDetail(tester, received);
+    await tester.tap(find.text('Decline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Decline this trade?'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repository.respondCalls, isEmpty);
+    expect(find.text('Decline'), findsOneWidget);
+  });
+
   testWidgets('a failed answer that was saved is not offered again',
       (tester) async {
     repository.onRespond =
@@ -73,6 +85,8 @@ void main() {
     repository.onList = () async => throw const ProposalException('Offline');
     await openDetail(tester, received);
     await tester.tap(find.text('Decline'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Decline trade'));
     await tester.pumpAndSettle();
     expect(find.text('Decline'), findsNothing);
 

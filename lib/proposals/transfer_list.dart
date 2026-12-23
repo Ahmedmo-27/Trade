@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../brand_widgets.dart';
 import 'proposal.dart';
 
-/// Lists who gives what to whom, highlighting the signed-in user's transfers.
+/// Shows who gives what to whom as a closed loop, like the logo, highlighting
+/// the signed-in user's transfers.
 class TransferList extends StatelessWidget {
   const TransferList({
     super.key,
@@ -21,11 +23,11 @@ class TransferList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     return Column(
       children: [
         for (final (index, giver) in participants.indexed)
-          _transfer(index, giver, (index + 1) % participants.length, colors),
+          _transfer(index, giver, (index + 1) % participants.length, theme),
       ],
     );
   }
@@ -34,30 +36,94 @@ class TransferList extends StatelessWidget {
     int index,
     TradeParticipant giver,
     int next,
-    ColorScheme colors,
+    ThemeData theme,
   ) {
+    final colors = theme.colorScheme;
     final gives = giver.userId == currentUserId;
     final receives = participants[next].userId == currentUserId;
-    final title = gives
-        ? 'You give ${giver.item} to ${_name(next)}'
-        : '${_name(index)} gives ${giver.item} to '
-            '${receives ? 'you' : _name(next)}';
-    return Card(
-      color: gives || receives ? colors.primaryContainer : null,
-      child: ListTile(
-        leading: Icon(gives
-            ? Icons.arrow_upward
-            : receives
-                ? Icons.arrow_downward
-                : Icons.swap_horiz),
-        title: Text(title),
-        subtitle: status != null
-            ? Text('${gives ? 'You' : _name(index)}: '
-                '${_decisionLabel(giver.decision)}')
-            : null,
+    final (icon, nodeColor, onNode) = gives
+        ? (Icons.arrow_upward, colors.primary, colors.onPrimary)
+        : receives
+            ? (
+                Icons.arrow_downward,
+                colors.tertiaryContainer,
+                colors.onTertiaryContainer
+              )
+            : (
+                Icons.swap_horiz,
+                colors.surfaceContainerHighest,
+                colors.onSurfaceVariant
+              );
+    return CustomPaint(
+      painter: _LoopPainter(
+        first: index == 0,
+        last: index == participants.length - 1,
+        forward: colors.primary,
+        back: colors.tertiaryContainer,
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: _LoopPainter.nodeX - _LoopPainter.nodeSize / 2),
+          HexIcon(icon,
+              size: _LoopPainter.nodeSize,
+              background: nodeColor,
+              foreground: onNode),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Card(
+              margin: const EdgeInsets.symmetric(vertical: 6),
+              color: gives || receives ? colors.primaryContainer : null,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        text: gives ? 'You give ' : '${_name(index)} gives ',
+                        children: [
+                          TextSpan(
+                            text: giver.item,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          TextSpan(
+                              text: ' to ${receives ? 'you' : _name(next)}'),
+                        ],
+                      ),
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    if (status != null)
+                      Row(
+                        spacing: 6,
+                        children: [
+                          Icon(_decisionIcon(giver.decision),
+                              size: 16, color: colors.onSurfaceVariant),
+                          Expanded(
+                            child: Text(
+                              '${gives ? 'You' : _name(index)}: '
+                              '${_decisionLabel(giver.decision)}',
+                              style: theme.textTheme.bodyMedium
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
+
+  IconData _decisionIcon(Decision decision) => switch (decision) {
+        Decision.pending => Icons.schedule,
+        Decision.accepted => Icons.check_circle,
+        Decision.declined => Icons.cancel,
+      };
 
   String _decisionLabel(Decision decision) => switch (decision) {
         Decision.pending => status == ProposalStatus.pending
@@ -66,4 +132,83 @@ class TransferList extends StatelessWidget {
         Decision.accepted => 'accepted',
         Decision.declined => 'declined',
       };
+}
+
+/// Draws one row's part of the loop: down through the nodes, then back up the
+/// left side from the last to the first.
+class _LoopPainter extends CustomPainter {
+  const _LoopPainter({
+    required this.first,
+    required this.last,
+    required this.forward,
+    required this.back,
+  });
+
+  static const nodeX = 40.0;
+  static const nodeSize = 44.0;
+  static const _backX = 4.0;
+  static const _corner = Radius.circular(12);
+
+  final bool first;
+  final bool last;
+  final Color forward;
+  final Color back;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = size.height / 2;
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final backPath = Path();
+    if (first) {
+      const tip = nodeX - nodeSize / 2 - 2;
+      backPath
+        ..moveTo(_backX, size.height)
+        ..lineTo(_backX, middle + _corner.y)
+        ..arcToPoint(Offset(_backX + _corner.x, middle), radius: _corner)
+        ..lineTo(tip, middle)
+        ..moveTo(tip - 5, middle - 5)
+        ..lineTo(tip, middle)
+        ..lineTo(tip - 5, middle + 5);
+    } else if (last) {
+      backPath
+        ..moveTo(nodeX, middle)
+        ..lineTo(_backX + _corner.x, middle)
+        ..arcToPoint(Offset(_backX, middle - _corner.y), radius: _corner)
+        ..lineTo(_backX, 0);
+    } else {
+      backPath
+        ..moveTo(_backX, 0)
+        ..lineTo(_backX, size.height);
+    }
+    canvas.drawPath(backPath, line..color = back);
+
+    final forwardPath = Path();
+    if (!first) {
+      final tip = middle - nodeSize / 2 - 3;
+      forwardPath
+        ..moveTo(nodeX, 0)
+        ..lineTo(nodeX, tip)
+        ..moveTo(nodeX - 5, tip - 5)
+        ..lineTo(nodeX, tip)
+        ..lineTo(nodeX + 5, tip - 5);
+    }
+    if (!last) {
+      forwardPath
+        ..moveTo(nodeX, middle)
+        ..lineTo(nodeX, size.height);
+    }
+    canvas.drawPath(forwardPath, line..color = forward);
+  }
+
+  @override
+  bool shouldRepaint(_LoopPainter old) =>
+      first != old.first ||
+      last != old.last ||
+      forward != old.forward ||
+      back != old.back;
 }

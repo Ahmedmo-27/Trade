@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'proposal.dart';
 import 'proposal_detail_screen.dart';
 import 'proposal_repository.dart';
+import 'proposal_widgets.dart';
 import 'transfer_list.dart';
 
 /// Shows a match before it is proposed. Open it from a match result (KAN-46).
@@ -64,6 +65,7 @@ class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Review trade')),
       body: ListView(
@@ -74,19 +76,25 @@ class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
             currentUserId: widget.currentUserId,
           ),
           const SizedBox(height: 16),
-          const Text('Confirming accepts the trade for you. '
-              'It goes ahead once everyone else accepts.'),
-          if (_error case final error?) ...[
-            const SizedBox(height: 16),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, color: colors.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Confirming accepts the trade for you. '
+                  'It goes ahead once everyone else accepts.',
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                ),
               ),
-            ),
-          ],
-          const SizedBox(height: 16),
+            ],
+          ),
+        ],
+      ),
+      bottomNavigationBar: ActionBar(
+        error: _error,
+        actions: [
           FilledButton(
             onPressed: _sending ? null : _confirm,
             child: Text(_sending ? 'Sending…' : 'Confirm'),

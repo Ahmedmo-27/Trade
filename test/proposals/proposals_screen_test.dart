@@ -79,6 +79,7 @@ void main() {
     await tester.tap(find.text('Accept'));
     await tester.pumpAndSettle();
     expect(repository.respondCalls, [('p1', true)]);
+    expect(find.text('You accepted the trade.'), findsOneWidget);
     expect(find.text('Accept'), findsNothing);
 
     await tester.pageBack();
