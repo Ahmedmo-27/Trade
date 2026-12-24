@@ -6,30 +6,56 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'proposal.dart';
 import 'proposal_repository.dart';
 
-/// Reads from Supabase and sends writes through the Node.js server.
+/// Use the same database transactions on a phone and in the emulator.
+/// SERVER_URL selects the team's Node proxy. Without it, use Supabase RPC.
 class SupabaseProposalRepository implements ProposalRepository {
   SupabaseProposalRepository(this._supabase);
 
-  // 10.0.2.2 is the development computer as seen from the Android emulator.
-  static const _serverUrl = String.fromEnvironment('SERVER_URL',
-      defaultValue: 'http://10.0.2.2:3000');
+  static const _serverUrl = String.fromEnvironment('SERVER_URL');
   static const _timeout = Duration(seconds: 15);
 
   final SupabaseClient _supabase;
 
   @override
   Future<Proposal> create(List<String> listingIds, List<int> versions) =>
-      _post('/proposals', {'listing_ids': listingIds, 'versions': versions});
+      _write('create_proposal', '/proposals', {
+        'listing_ids': listingIds,
+        'versions': versions,
+      });
 
   @override
   Future<Proposal> respond(String proposalId, {required bool accept}) =>
-      _post('/proposals/$proposalId/respond', {'accept': accept});
+      _write('respond_to_proposal', '/proposals/$proposalId/respond', {
+        'proposal_id': proposalId,
+        'accept': accept,
+      });
+
+  Future<Proposal> _write(
+    String function,
+    String path,
+    Map<String, Object> params,
+  ) async {
+    // Never replay a failed write on the alternate transport.
+    if (_serverUrl.isNotEmpty) {
+      final body = Map<String, Object>.of(params)..remove('proposal_id');
+      return _post(path, body);
+    }
+    try {
+      final data = await _supabase.rpc(function, params: params).timeout(_timeout);
+      return Proposal.fromJson(data as Map<String, dynamic>);
+    } on PostgrestException catch (error) {
+      if (error.code?.startsWith('PT') == true) {
+        throw ProposalException(error.message);
+      }
+      throw const ProposalException('Unable to save the proposal. Refresh and try again.');
+    }
+  }
 
   @override
   Future<List<Proposal>> list() async {
     final rows = await _supabase
         .from('proposals')
-        .select('*, participants:proposal_participants(*)')
+        .select('*, participants:app_proposal_participants(*)')
         .order('created_at')
         .order('position', ascending: true, referencedTable: 'participants')
         .timeout(_timeout);

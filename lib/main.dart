@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'brand_widgets.dart';
+import 'listing_store.dart';
+import 'login.dart';
+import 'market_screen.dart';
 import 'proposals/proposals_screen.dart';
 import 'proposals/supabase_proposal_repository.dart';
 import 'theme.dart';
@@ -24,41 +26,66 @@ Future<void> main() async {
     publishableKey: supabasePublishableKey,
   );
 
-  runApp(const TradeApp(proposals: SignedInProposals()));
+  final client = Supabase.instance.client;
+  runApp(AccountGate(
+    initialUser: client.auth.currentUser,
+    users: client.auth.onAuthStateChange.map((event) => event.session?.user),
+    signedIn: (user) {
+      final store = ListingStore(client, user.id);
+      final repository = SupabaseProposalRepository(client);
+      return TradeApp(
+        email: user.email,
+        onLogout: () => client.auth.signOut(scope: SignOutScope.local),
+        pages: [
+          for (final matching in [false, true])
+            MarketScreen(
+              key: ValueKey(matching),
+              store: store,
+              repository: repository,
+              showMatches: matching,
+            ),
+          ProposalsScreen(currentUserId: user.id, repository: repository),
+        ],
+      );
+    },
+  ));
 }
 
-class SignedInProposals extends StatelessWidget {
-  const SignedInProposals({super.key});
+/// Keep the navigator inside the account boundary. Even a route pushed
+/// before a session expires must disappear when the account changes.
+class AccountGate extends StatelessWidget {
+  const AccountGate({
+    super.key,
+    required this.initialUser,
+    required this.users,
+    required this.signedIn,
+  });
+
+  final User? initialUser;
+  final Stream<User?> users;
+  final Widget Function(User) signedIn;
 
   @override
-  Widget build(BuildContext context) {
-    final supabase = Supabase.instance.client;
-    return StreamBuilder(
-      stream: supabase.auth.onAuthStateChange,
-      builder: (context, _) {
-        final userId = supabase.auth.currentUser?.id;
-        if (userId == null) {
-          return const EmptyState(
-            icon: Icons.lock_outline,
-            title: 'You are signed out',
-            message: 'Sign in to see your proposals.',
+  Widget build(BuildContext context) => StreamBuilder<User?>(
+        initialData: initialUser,
+        stream: users,
+        builder: (_, snapshot) {
+          final user = snapshot.data;
+          if (user == null || snapshot.hasError) return const TradeApp();
+          return KeyedSubtree(
+            key: ValueKey(user.id),
+            child: signedIn(user),
           );
-        }
-        return ProposalsScreen(
-          // A new account must not keep the last account's list.
-          key: ValueKey(userId),
-          currentUserId: userId,
-          repository: SupabaseProposalRepository(supabase),
-        );
-      },
-    );
-  }
+        },
+      );
 }
 
 class TradeApp extends StatefulWidget {
-  const TradeApp({super.key, required this.proposals});
+  const TradeApp({super.key, this.pages, this.email, this.onLogout});
 
-  final Widget proposals;
+  final List<Widget>? pages;
+  final String? email;
+  final Future<void> Function()? onLogout;
 
   @override
   State<TradeApp> createState() => _TradeAppState();
@@ -77,8 +104,10 @@ class _TradeAppState extends State<TradeApp> {
       theme: tradeTheme(Brightness.light),
       darkTheme: tradeTheme(Brightness.dark),
       themeMode: _themeMode,
-      home: TradeHome(
-        proposals: widget.proposals,
+      home: widget.pages == null ? const Login() : TradeHome(
+        pages: widget.pages!,
+        email: widget.email,
+        onLogout: widget.onLogout,
         onThemeChanged: (mode) => setState(() => _themeMode = mode),
       ),
     );
@@ -88,11 +117,15 @@ class _TradeAppState extends State<TradeApp> {
 class TradeHome extends StatefulWidget {
   const TradeHome({
     super.key,
-    required this.proposals,
+    required this.pages,
+    required this.email,
+    required this.onLogout,
     required this.onThemeChanged,
   });
 
-  final Widget proposals;
+  final List<Widget> pages;
+  final String? email;
+  final Future<void> Function()? onLogout;
   final ValueChanged<ThemeMode> onThemeChanged;
 
   @override
@@ -102,12 +135,22 @@ class TradeHome extends StatefulWidget {
 class _TradeHomeState extends State<TradeHome> {
   int _selectedIndex = 0;
 
-  static const _icons = [Icons.inventory_2_outlined, Icons.swap_horiz];
-  static const _titles = ['Listings', 'Matches'];
-  static const _messages = [
-    'Listing and wish list features are pending.',
-    'Trade matching is pending.',
-  ];
+  bool signingOut = false;
+
+  Future<void> signOut() async {
+    if (signingOut) return;
+    setState(() => signingOut = true);
+    try {
+      await widget.onLogout?.call();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not sign out. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => signingOut = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -129,10 +172,29 @@ class _TradeHomeState extends State<TradeHome> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text('Trade'),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Trade'),
+                  if (widget.email != null)
+                    Text(
+                      widget.email!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout),
+            onPressed: signingOut || widget.onLogout == null ? null : signOut,
+          ),
           IconButton(
             tooltip: isDark ? 'Switch to light mode' : 'Switch to dark mode',
             icon: Icon(
@@ -143,13 +205,7 @@ class _TradeHomeState extends State<TradeHome> {
           ),
         ],
       ),
-      body: _selectedIndex == 2
-          ? widget.proposals
-          : EmptyState(
-              icon: _icons[_selectedIndex],
-              title: _titles[_selectedIndex],
-              message: _messages[_selectedIndex],
-            ),
+      body: widget.pages[_selectedIndex],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {

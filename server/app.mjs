@@ -1,19 +1,30 @@
 import { createServer } from 'node:http';
-import { createClient } from '@supabase/supabase-js';
 
 const MAX_BODY = 10_000;
 
 export function createApp(supabaseUrl, publishableKey) {
   // Runs as the caller, so auth.uid() and row-level security apply in Postgres.
   async function callAsUser(token, fn, args) {
-    const supabase = createClient(supabaseUrl, publishableKey, {
-      accessToken: async () => token,
-    });
-    const { data, error, status } = await supabase.rpc(fn, args);
-    if (!error) return [200, data];
-    // supabase-js reports status 0 when it cannot reach Supabase.
-    if (!status) return [502, { error: 'Supabase is unreachable' }];
-    return [status, { error: error.message, code: error.code }];
+    // Node 22 provides fetch. Only the local multi-account tests need the JS SDK.
+    try {
+      const endpoint = new URL('/rest/v1/rpc/' + fn, supabaseUrl);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(12000),
+        headers: {
+          apikey: publishableKey,
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(args),
+      });
+      const result = await response.json();
+      if (response.ok) return [200, result];
+      return [response.status, { error: result.message, code: result.code }];
+    } catch {
+      return [502, { error: 'Supabase is unreachable' }];
+    }
   }
 
   async function handle(req) {

@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node --env-file=.env index.mjs",
-    "test": "node --test app.test.mjs",
+    "test": "node --test app.test.mjs handler.test.mjs",
     "test:e2e": "node --env-file=.env --test e2e/proposals.test.mjs"
   },
   "dependencies": {

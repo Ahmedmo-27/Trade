@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 const list = async (user, have, want) =>
-  ok(await user.supabase.from('listings').insert({ have, want }).select().single());
+  ok(await user.supabase.from('app_listings').insert({ have, want }).select().single());
 
 async function post(user, path, body) {
   const res = await fetch(baseUrl + path, {
@@ -72,12 +72,15 @@ async function answered(user, proposal, accept) {
   return res.body;
 }
 const read = async (user, proposal) => ok(await user.supabase.from('proposals')
-  .select('*, participants:proposal_participants(*)').eq('id', proposal.id).single());
-const listingStatuses = async (listings) => {
-  const rows = ok(await a.supabase.from('listings')
-    .select('id, status').in('id', listings.map((l) => l.id)));
-  return listings.map((l) => rows.find((row) => row.id === l.id).status);
-};
+  .select('*, participants:app_proposal_participants(*)').eq('id', proposal.id).single());
+// Completed listings are private. Read each through its owner.
+const listingStatuses = (listings) => Promise.all(listings.map(async (listing) => {
+  const owner = [a, b, c, outsider].find(user => user.id === listing.owner_id);
+  const row = ok(await owner.supabase.from('app_listings')
+    .select('status').eq('id', listing.id).single());
+  return row.status;
+}));
+
 const directPair = async () => [await list(a, x, y), await list(b, ` ${y.toUpperCase()} `, x)];
 
 test('a direct trade is agreed and commits both listings', async () => {
@@ -126,7 +129,7 @@ test('proposing a pending trade again returns it, from any starting point', asyn
 test('an outsider cannot read, propose or vote', async () => {
   const pair = await directPair();
   const proposal = await proposed(a, pair);
-  for (const [table, column] of [['proposals', 'id'], ['proposal_participants', 'proposal_id']]) {
+  for (const [table, column] of [['proposals', 'id'], ['app_proposal_participants', 'proposal_id']]) {
     assert.deepEqual(
       ok(await outsider.supabase.from(table).select().eq(column, proposal.id)), []);
   }
@@ -142,7 +145,7 @@ test('nobody can write to the tables or call the functions signed out', async ()
     .insert({ creator_id: a.id, cycle_key: 'x' }));
   denied(await a.supabase.from('proposals').update({ status: 'agreed' }).eq('id', proposal.id));
   denied(await a.supabase.from('proposals').delete().eq('id', proposal.id));
-  denied(await b.supabase.from('proposal_participants')
+  denied(await b.supabase.from('app_proposal_participants')
     .update({ decision: 'accepted' }).eq('proposal_id', proposal.id));
 
   const signedOut = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
@@ -172,7 +175,7 @@ test('an edited or withdrawn listing blocks agreement', async () => {
   for (const change of [{ have: 'Something else' }, { status: 'withdrawn' }]) {
     const pair = await directPair();
     const proposal = await proposed(a, pair);
-    ok(await a.supabase.from('listings').update(change).eq('id', pair[0].id));
+    ok(await a.supabase.from('app_listings').update(change).eq('id', pair[0].id));
     assert.equal((await respond(b, proposal, true)).status, 409);
     const expired = await read(b, proposal);
     assert.equal(expired.status, 'expired');
@@ -219,4 +222,33 @@ test('separate trades that expire the same proposals do not deadlock', async () 
       assert.equal((await read(a, cross)).status, 'expired');
     }
   }
+});
+
+test('only the owner can withdraw and nobody can self-commit', async () => {
+  const row = await list(a, x, y);
+  const changed = ok(await b.supabase.from('app_listings')
+    .update({ status: 'withdrawn' }).eq('id', row.id).select());
+  assert.deepEqual(changed, []);
+  const invalid = await a.supabase.from('app_listings')
+    .update({ status: 'committed' }).eq('id', row.id);
+  assert.ok(invalid.error);
+  const closed = ok(await a.supabase.from('app_listings')
+    .update({ status: 'withdrawn' }).eq('id', row.id).select().single());
+  assert.equal(closed.version, row.version + 1);
+  assert.deepEqual(ok(await b.supabase.from('app_listings').select().eq('id', row.id)), []);
+});
+
+test('direct Flutter RPC uses the same ordered proposal contract', async () => {
+  const pair = await directPair();
+  const proposal = ok(await a.supabase.rpc('create_proposal', {
+    listing_ids: pair.map(row => row.id),
+    versions: pair.map(row => row.version),
+  }));
+  assert.equal(proposal.status, 'pending');
+  assert.deepEqual(proposal.participants.map(p => p.listing_id), pair.map(row => row.id));
+  const closed = ok(await b.supabase.rpc('respond_to_proposal', {
+    proposal_id: proposal.id, accept: true,
+  }));
+  assert.equal(closed.status, 'agreed');
+  assert.deepEqual(await listingStatuses(pair), ['committed', 'committed']);
 });

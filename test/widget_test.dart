@@ -6,18 +6,21 @@ import 'package:trade/proposals/proposals_screen.dart';
 import 'proposals/fake_proposal_repository.dart';
 
 void main() {
-  testWidgets('opens the matching placeholder and the proposals screen', (tester) async {
+  testWidgets('opens the matching tab and the proposals screen', (tester) async {
     await tester.pumpWidget(TradeApp(
-      proposals: ProposalsScreen(
+      pages: [
+      const Text('Marketplace'),
+      const Text('Exchange results'),
+      ProposalsScreen(
         currentUserId: 'ahmed',
         repository: FakeProposalRepository(),
       ),
-    ));
-    expect(find.text('Listing and wish list features are pending.'), findsOneWidget);
+    ]));
+    expect(find.text('Marketplace'), findsOneWidget);
 
     await tester.tap(find.text('Matches'));
     await tester.pumpAndSettle();
-    expect(find.text('Trade matching is pending.'), findsOneWidget);
+    expect(find.text('Exchange results'), findsOneWidget);
 
     await tester.tap(find.text('Proposals'));
     await tester.pumpAndSettle();
@@ -25,7 +28,7 @@ void main() {
   });
 
   testWidgets('the theme button switches to dark mode and back', (tester) async {
-    await tester.pumpWidget(const TradeApp(proposals: SizedBox()));
+    await tester.pumpWidget(const TradeApp(pages: [SizedBox(), SizedBox(), SizedBox()]));
     Brightness brightness() =>
         Theme.of(tester.element(find.byType(Scaffold))).brightness;
     expect(brightness(), Brightness.light);
