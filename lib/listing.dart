@@ -22,6 +22,47 @@ class Listing {
       );
 }
 
+/// One possible handoff. Keep both listings since an owner can list several items.
+class Transfer {
+  const Transfer._({required this.from, required this.to});
+
+  final Listing from;
+  final Listing to;
+
+  String get giver => from.owner;
+  String get receiver => to.owner;
+  String get listingId => from.id;
+  int get version => from.version;
+  String get item => from.have;
+}
+
+Transfer? _transferBetween(Listing giver, Listing receiver) {
+  if (giver.status != 'active' || receiver.status != 'active') {
+    return null;
+  }
+  if (giver.owner == receiver.owner) {
+    return null;
+  }
+
+  final offered = itemKey(giver.have);
+  if (offered.isEmpty || offered != itemKey(receiver.want)) {
+    return null;
+  }
+  return Transfer._(from: giver, to: receiver);
+}
+
+/// All outgoing edges for one listing, even if there is no return path.
+List<Transfer> transfersFrom(Listing giver, List<Listing> candidates) {
+  final List<Transfer> transfers = [];
+  for (final receiver in candidates) {
+    final transfer = _transferBetween(giver, receiver);
+    if (transfer != null) {
+      transfers.add(transfer);
+    }
+  }
+  return transfers;
+}
+
 // Each participant gives to the next. The final participant gives to me.
 Iterable<List<TradeParticipant>> findTrades(List<Listing> listings, String me) sync* {
   final mine = <Listing>[];
@@ -35,17 +76,18 @@ Iterable<List<TradeParticipant>> findTrades(List<Listing> listings, String me) s
     }
   }
 
-  List<Listing> receivers(Listing giver) =>
-      recipients[itemKey(giver.have)] ?? const [];
+  List<Transfer> outgoing(Listing giver) =>
+      transfersFrom(giver, recipients[itemKey(giver.have)] ?? const []);
 
   for (final first in mine) {
-    final wanted = itemKey(first.want);
-    for (final second in receivers(first)) {
-      if (itemKey(second.have) == wanted) {
+    for (final firstStep in outgoing(first)) {
+      final second = firstStep.to;
+      if (_transferBetween(second, first) != null) {
         yield [first.participant, second.participant];
       }
-      for (final third in receivers(second)) {
-        if (third.owner != second.owner && itemKey(third.have) == wanted) {
+      for (final secondStep in outgoing(second)) {
+        final third = secondStep.to;
+        if (_transferBetween(third, first) != null) {
           yield [first.participant, second.participant, third.participant];
         }
       }
