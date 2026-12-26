@@ -75,7 +75,7 @@ void main() {
   });
 
   test('preview receives IDs and versions in server transfer order', () {
-    final trades = findTrades([mine, third, second, direct], 'A').toList();
+    final trades = findTrades([mine, third, second, direct], 'A');
     expect(trades, hasLength(2));
     final cycle = trades.singleWhere((trade) => trade.length == 3);
     expect(cycle.map((p) => p.listingId), ['1', '2', '3']);

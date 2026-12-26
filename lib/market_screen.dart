@@ -76,7 +76,7 @@ class _MarketScreenState extends State<MarketScreen> {
   }
 
   List<Widget> matches(List<Listing> rows) {
-    final trades = findTrades(rows, widget.store.userId).toList();
+    final trades = findTrades(rows, widget.store.userId);
     return [
       if (trades.isEmpty)
         const EmptyState(

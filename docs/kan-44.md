@@ -18,7 +18,7 @@ Ahmed receives the camera from Sara. Asking Mohamed to supply the camera would m
 
 ## Walk through the code
 
-Line numbers refer to the KAN-44 version of [lib/listing.dart](../lib/listing.dart). L means lecture. Lab 4 refers to the Layout Widgets deck. Slide numbers count the title slide as 1. The lectures supply the Dart techniques. The transfer rules come from Jira.
+Line numbers refer to the KAN-44 version of [lib/listing.dart](../lib/listing.dart) at commit `6b581e0`. For the current search from line 66 onward, see [KAN-47](kan-47.md). L means lecture. Lab 4 refers to the Layout Widgets deck. Slide numbers count the title slide as 1. The lectures supply the Dart techniques. The transfer rules come from Jira.
 
 | Lines | What to explain | Course example |
 | --- | --- | --- |
