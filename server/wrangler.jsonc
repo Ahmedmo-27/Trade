@@ -1,0 +1,13 @@
+{
+  "name": "trade-server",
+  "account_id": "922eacaa3e7ae0e431b8e3eacae94d15",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": {
+    "SUPABASE_URL": "https://enlmejhtpyaaofwfjauo.supabase.co",
+    // Publishable, so safe to commit: every APK embeds it. Never put the secret key here.
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_7yPFpTXv7-WAo82acYwjxQ_dDOjCUZH"
+  }
+}

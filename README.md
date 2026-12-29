@@ -33,6 +33,10 @@ The default client.example.json uses the Supabase Flutter SDK directly. The auth
 
     npm --prefix server start
 
+The proxy is also deployed as a Cloudflare Worker at https://trade-server.ahmed2303479.workers.dev. Use that address as SERVER_URL on a real phone. Redeploy after a change with this command.
+
+    npx wrangler deploy --config server/wrangler.jsonc
+
 The proxy runs on Node 22 without additional packages. Use npm --prefix server ci for the multi-account database tests. These tests create accounts and require a separate local Supabase environment with the migrations applied, Docker running and local credentials in server/.env. Never point the account tests at a shared project.
 
     npm --prefix server test
