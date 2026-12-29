@@ -17,6 +17,15 @@ void main() {
     expect(Listing.fromJson(row()).toJson(), row());
   });
 
+  test('rejects missing, malformed and nonpositive versions', () {
+    for (final value in [null, '1', 0, -1]) {
+      expect(
+        () => Listing.fromJson(row()..['version'] = value),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('rejects empty fields', () {
     for (final column in ['id', 'owner_id', 'have', 'want', 'status']) {
       expect(

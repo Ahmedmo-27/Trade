@@ -67,6 +67,6 @@ class ListingStore implements Listings {
     await client.from('app_listings').update({'status': 'withdrawn'})
         .eq('owner_id', userId).eq('id', row.id)
         .eq('version', row.version).eq('status', 'active')
-        .select('id').single();
+        .select('id').single().timeout(const Duration(seconds: 15));
   }
 }

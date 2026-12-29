@@ -21,9 +21,13 @@ class Listing {
     if (itemKey(have) == itemKey(want)) {
       throw const FormatException('Listing have and want must differ');
     }
+    final version = row['version'];
+    if (version is! int || version < 1) {
+      throw const FormatException('Invalid listing version');
+    }
     return Listing(
       text('id'), text('owner_id'), have, want,
-      row['version'] as int, text('status'),
+      version, text('status'),
     );
   }
 
