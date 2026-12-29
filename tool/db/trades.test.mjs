@@ -48,6 +48,14 @@ test('Trade migrations and account boundaries', async t => {
   const ids = [];
   for (const [i, f] of fixtures.entries()) ids.push(await publish(i,f.have,f.want));
   const [a,b,c,d] = ids;
+  await t.test('a spoofed owner is rejected', async () => {
+    await login(0);
+    await assert.rejects(rows('insert into app_listings(owner_id,have,want) values ($1,$2,$3)',
+      users[1], 'Spoofed', 'Item'), {code:'42501'});
+    await assert.rejects(rows('update app_listings set owner_id=$1 where id=$2', users[1], a),
+      {code:'42501'});
+    assert.deepEqual(await rows("select id from app_listings where have='Spoofed'"), []);
+  });
   await t.test('only owners can withdraw and stale previews fail', async () => {
     const spare = await publish(1,'Camera','PlayStation');
     const withdraw = () => rows("update app_listings set status='withdrawn' where id=$1 returning version",spare);
@@ -85,4 +93,39 @@ test('Trade migrations and account boundaries', async t => {
     assert.equal(await reply(3,p.id,true),'agreed');
     assert.equal(await active(),0);
   });
+  await t.test('only the owner edits, and an edit expires pending proposals', async () => {
+    const mine = await publish(0,'Book','Pen');
+    const theirs = await publish(1,'Pen','Book');
+    const offer = await propose(mine,theirs);
+    const edit = id => rows("update app_listings set want='Pencil' where id=$1 returning version",id);
+    await login(1);
+    assert.deepEqual(await edit(mine),[]);
+    await login(0);
+    assert.deepEqual(await edit(mine),[{version:2}]);
+    assert.equal((await one('select status from proposals where id=$1',offer.id)).status,'expired');
+    await login(3);
+    assert.deepEqual(await edit(d),[]);
+  });
+  for (const [action, change] of [
+    ['edit', "update app_listings set want='Vase' where id=$1"],
+    ['withdrawal', "update app_listings set status='withdrawn' where id=$1"],
+  ]) {
+    await t.test(`after an ${action}, the old match cannot be submitted or agreed`, async () => {
+      const mine = await publish(0,'Clock','Lamp');
+      const theirs = await publish(1,'Lamp','Clock');
+      const offer = await propose(mine,theirs);
+      assert.equal(offer.status,'pending');
+      await login(1);
+      await rows(change,theirs);
+      // Account 2 can no longer agree the pending offer.
+      await assert.rejects(reply(1,offer.id,true),{code:'PT409'});
+      // Account 1 cannot submit the old match again.
+      await assert.rejects(propose(mine,theirs),{code:'PT409'});
+      assert.equal((await one('select status from proposals where id=$1',offer.id)).status,'expired');
+      // What account 1 reads after a refresh.
+      const seen = await rows("select want,status from app_listings where id=$1",theirs);
+      assert.deepEqual(seen, action === 'edit' ? [{want:'Vase',status:'active'}] : []);
+      await rows("update app_listings set status='withdrawn' where id=$1",mine);
+    });
+  }
 });

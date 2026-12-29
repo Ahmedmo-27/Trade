@@ -56,12 +56,57 @@ class _MarketScreenState extends State<MarketScreen> {
   }
 
   Future<void> create() async {
-    final pair = await showDialog<(String, String)>(
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => const ListingDialog(),
+      barrierDismissible: false,
+      builder: (_) => ListingDialog(onSave: widget.store.publish),
     );
-    if (!mounted || pair == null) return;
-    await change(() => widget.store.publish(pair.$1, pair.$2), 'Listing published');
+    if (!mounted) return;
+    if (saved == true) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Listing published')));
+    }
+    // Also after Cancel: a save that timed out may still have reached the server.
+    await refresh();
+  }
+
+  Future<void> edit(Listing row) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ListingDialog(
+        listing: row,
+        onSave: (have, want) => widget.store.edit(row, have, want),
+      ),
+    );
+    if (!mounted) return;
+    if (saved == true) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Listing updated')));
+    }
+    await refresh();
+  }
+
+  Future<void> confirmWithdraw(Listing row) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Withdraw listing?'),
+        content: Text('${row.have} for ${row.want} will no longer be offered.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Withdraw'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await change(() => widget.store.withdraw(row), 'Listing withdrawn');
   }
 
   Future<void> preview(List<TradeParticipant> trade) async {
@@ -106,10 +151,14 @@ class _MarketScreenState extends State<MarketScreen> {
         icon: const Icon(Icons.add),
         label: const Text('New listing'),
       ),
-      SwitchListTile(
-        title: const Text('My listings'),
-        value: mineOnly,
-        onChanged: (value) => setState(() => mineOnly = value),
+      const SizedBox(height: 8),
+      SegmentedButton<bool>(
+        segments: const [
+          ButtonSegment(value: false, label: Text('All')),
+          ButtonSegment(value: true, label: Text('Mine')),
+        ],
+        selected: {mineOnly},
+        onSelectionChanged: (value) => setState(() => mineOnly = value.single),
       ),
       if (visible.isEmpty) const Center(child: Text('No listings yet.')),
       for (final row in visible)
@@ -118,12 +167,20 @@ class _MarketScreenState extends State<MarketScreen> {
             title: Text('${row.have} for ${row.want}'),
             subtitle: Text(row.owner == me ? 'Your listing · ${row.status}' : 'Available'),
             trailing: row.owner == me && row.status == 'active'
-                ? TextButton(
-                    onPressed: () => change(
-                      () => widget.store.withdraw(row),
-                      'Listing withdrawn',
-                    ),
-                    child: const Text('Withdraw'),
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Edit',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => edit(row),
+                      ),
+                      IconButton(
+                        tooltip: 'Withdraw',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => confirmWithdraw(row),
+                      ),
+                    ],
                   )
                 : null,
           ),
@@ -164,7 +221,12 @@ class _MarketScreenState extends State<MarketScreen> {
 }
 
 class ListingDialog extends StatefulWidget {
-  const ListingDialog({super.key});
+  const ListingDialog({super.key, required this.onSave, this.listing});
+
+  /// The listing being edited, or null for a new one.
+  final Listing? listing;
+
+  final Future<void> Function(String have, String want) onSave;
 
   @override
   State<ListingDialog> createState() => _ListingDialogState();
@@ -172,47 +234,81 @@ class ListingDialog extends StatefulWidget {
 
 class _ListingDialogState extends State<ListingDialog> {
   final form = GlobalKey<FormState>();
-  String have = '';
-  String want = '';
+  late String have = widget.listing?.have ?? '';
+  late String want = widget.listing?.want ?? '';
+  bool saving = false;
+  String? error;
+
+  Future<void> submit() async {
+    // The flag is set before any await, so a second tap does nothing.
+    if (saving || !form.currentState!.validate()) return;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await widget.onSave(have, want);
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        saving = false;
+        error = 'Could not confirm the save. Check your connection, '
+            'and My listings, before trying again.';
+      });
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('New listing'),
-        scrollable: true,
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                decoration: const InputDecoration(labelText: 'I have'),
-                maxLength: 80,
-                onChanged: (value) => have = value.trim(),
-                validator: (_) => have.isEmpty ? 'Enter your item' : null,
-              ),
-              TextFormField(
-                decoration: const InputDecoration(labelText: 'I want'),
-                maxLength: 80,
-                onChanged: (value) => want = value.trim(),
-                validator: (_) {
-                  if (want.isEmpty) return 'Enter the item you want';
-                  return itemKey(have) == itemKey(want) ? 'Choose a different item' : null;
-                },
-              ),
-            ],
+  Widget build(BuildContext context) => PopScope(
+        canPop: !saving,
+        child: AlertDialog(
+          title: Text(widget.listing == null ? 'New listing' : 'Edit listing'),
+          scrollable: true,
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  enabled: !saving,
+                  decoration: const InputDecoration(labelText: 'I have'),
+                  maxLength: 80,
+                  initialValue: widget.listing?.have,
+                  onChanged: (value) => have = value.trim(),
+                  validator: (_) => have.isEmpty ? 'Enter your item' : null,
+                ),
+                TextFormField(
+                  enabled: !saving,
+                  decoration: const InputDecoration(labelText: 'I want'),
+                  maxLength: 80,
+                  initialValue: widget.listing?.want,
+                  onChanged: (value) => want = value.trim(),
+                  validator: (_) {
+                    if (want.isEmpty) return 'Enter the item you want';
+                    return itemKey(have) == itemKey(want) ? 'Choose a different item' : null;
+                  },
+                ),
+                if (error case final message?)
+                  Text(
+                    message,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving ? null : submit,
+              child: Text(
+                saving ? 'Saving...' : (widget.listing == null ? 'Publish' : 'Save'),
+              ),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) Navigator.pop(context, (have, want));
-            },
-            child: const Text('Publish'),
-          ),
-        ],
       );
 }
