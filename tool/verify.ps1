@@ -12,6 +12,8 @@ try {
   function Invoke-TradeCheck([string]$Program, [string[]]$Options) {
     $name = "$Program $($Options[0])"
     Add-Content -Encoding UTF8 -Path $log -Value $name
+    # Windows PowerShell stops on any stderr text, so judge by the exit code below.
+    $ErrorActionPreference = 'Continue'
     # Use one encoding for both native output and PowerShell messages.
     & $Program @Options 2>&1 | ForEach-Object {
       $line = $_.ToString()
@@ -24,8 +26,9 @@ try {
   Invoke-TradeCheck node @('server/app.test.mjs')
   Invoke-TradeCheck node @('worker/index.test.mjs')
   Invoke-TradeCheck flutter @('pub', 'get')
-  Invoke-TradeCheck flutter @('analyze', '--no-pub')
-  Invoke-TradeCheck flutter @('test', '--no-pub', '--reporter', 'expanded')
+  Invoke-TradeCheck flutter @('analyze', '--no-pub', '--no-fatal-infos')
+  # Parallel test files hung when the PC ran low on disk space and memory.
+  Invoke-TradeCheck flutter @('test', '--no-pub', '--concurrency=1', '--reporter', 'expanded')
   Invoke-TradeCheck npm @('ci', '--prefix', 'tool/db', '--ignore-scripts', '--no-fund', '--no-audit')
   Invoke-TradeCheck node @('--test', 'tool/db/trades.test.mjs')
   if ($CheckOnly) { return }

@@ -52,6 +52,6 @@ void main() {
     await app.main();
     await tester.pumpAndSettle();
     expect(find.text('Supabase settings are missing'), findsOneWidget);
-    expect(find.textContaining('--dart-define-from-file=server/.env'), findsOneWidget);
+    expect(find.textContaining('--dart-define-from-file=client.json'), findsOneWidget);
   });
 }

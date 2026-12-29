@@ -61,7 +61,7 @@ class MissingSettingsApp extends StatelessWidget {
               icon: Icons.settings_outlined,
               title: 'Supabase settings are missing',
               message: 'Stop the app and run it again with '
-                  '--dart-define-from-file=server/.env',
+                  '--dart-define-from-file=client.json',
             ),
           ),
         ),
