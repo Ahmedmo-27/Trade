@@ -6,10 +6,36 @@ String itemKey(String value) =>
 class Listing {
   const Listing(this.id, this.owner, this.have, this.want, this.version, this.status);
 
-  factory Listing.fromJson(Map<String, dynamic> row) => Listing(
-        row['id'], row['owner_id'], row['have'], row['want'],
-        row['version'], row['status'],
-      );
+  /// Reads a database row and rejects invalid data.
+  factory Listing.fromJson(Map<String, dynamic> row) {
+    String text(String column) {
+      final value = row[column];
+      if (value is! String || value.trim().isEmpty) {
+        throw FormatException('Listing $column is empty');
+      }
+      return value;
+    }
+
+    final have = text('have');
+    final want = text('want');
+    if (itemKey(have) == itemKey(want)) {
+      throw const FormatException('Listing have and want must differ');
+    }
+    return Listing(
+      text('id'), text('owner_id'), have, want,
+      row['version'] as int, text('status'),
+    );
+  }
+
+  /// The columns this model holds. Timestamps stay in the database.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'owner_id': owner,
+        'have': have,
+        'want': want,
+        'version': version,
+        'status': status,
+      };
 
   final String id, owner, have, want, status;
   final int version;

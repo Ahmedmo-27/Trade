@@ -48,6 +48,14 @@ test('Trade migrations and account boundaries', async t => {
   const ids = [];
   for (const [i, f] of fixtures.entries()) ids.push(await publish(i,f.have,f.want));
   const [a,b,c,d] = ids;
+  await t.test('a spoofed owner is rejected', async () => {
+    await login(0);
+    await assert.rejects(rows('insert into app_listings(owner_id,have,want) values ($1,$2,$3)',
+      users[1], 'Spoofed', 'Item'), {code:'42501'});
+    await assert.rejects(rows('update app_listings set owner_id=$1 where id=$2', users[1], a),
+      {code:'42501'});
+    assert.deepEqual(await rows("select id from app_listings where have='Spoofed'"), []);
+  });
   await t.test('only owners can withdraw and stale previews fail', async () => {
     const spare = await publish(1,'Camera','PlayStation');
     const withdraw = () => rows("update app_listings set status='withdrawn' where id=$1 returning version",spare);

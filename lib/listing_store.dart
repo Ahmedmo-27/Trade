@@ -44,7 +44,10 @@ class ListingStore implements Listings {
   @override
   Future<void> publish(String have, String want) async {
     _checkSession();
-    await client.from('app_listings').insert({'have': have, 'want': want});
+    await client
+        .from('app_listings')
+        .insert({'have': have, 'want': want})
+        .timeout(const Duration(seconds: 15));
   }
 
   @override
