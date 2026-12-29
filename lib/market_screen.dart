@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'brand_widgets.dart';
+import 'drafts.dart';
 import 'item_details.dart';
 import 'listing.dart';
 import 'listing_detail_screen.dart';
@@ -11,7 +13,7 @@ import 'proposals/proposal.dart';
 import 'proposals/proposal_preview_screen.dart';
 import 'proposals/proposal_repository.dart';
 
-class MarketScreen extends StatefulWidget {
+class MarketScreen extends ConsumerStatefulWidget {
   const MarketScreen({
     super.key,
     required this.store,
@@ -26,10 +28,10 @@ class MarketScreen extends StatefulWidget {
   final PickPhotos pick;
 
   @override
-  State<MarketScreen> createState() => _MarketScreenState();
+  ConsumerState<MarketScreen> createState() => _MarketScreenState();
 }
 
-class _MarketScreenState extends State<MarketScreen> {
+class _MarketScreenState extends ConsumerState<MarketScreen> {
   late Future<List<Listing>> data = widget.store.load();
   bool busy = false;
   bool mineOnly = false;
@@ -61,22 +63,41 @@ class _MarketScreenState extends State<MarketScreen> {
     if (mounted) setState(() => busy = false);
   }
 
-  /// Opens the form for a new listing, or to edit [row].
+  DraftsNotifier get drafts =>
+      ref.read(draftsProvider(widget.store.userId).notifier);
+
+  /// Opens the form for a new listing, or to edit [row] or finish a draft.
   Future<void> openForm([Listing? row]) async {
+    final isDraft = row?.status == 'draft';
+    final isNew = row == null || isDraft;
     final saved = await Navigator.of(context).push(MaterialPageRoute<bool>(
       builder: (_) => ListingFormScreen(
         listing: row,
-        onSave: (draft) => row == null
+        onSave: (draft) => isNew
             ? widget.store.publish(draft)
             : widget.store.edit(row, draft),
+        onSaveDraft: isNew ? drafts.save : null,
         onUpload: widget.store.uploadPhoto,
         pick: widget.pick,
       ),
     ));
     if (!mounted) return;
-    if (saved == true) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(row == null ? 'Listing published' : 'Listing updated')));
+    if (saved != null) {
+      var message = !saved
+          ? 'Draft saved on this phone'
+          : isNew
+              ? 'Listing published'
+              : 'Listing updated';
+      if (saved && isDraft) {
+        try {
+          await drafts.delete(row!.id);
+        } catch (_) {
+          message = 'Listing published, but its draft is still here. Delete it.';
+        }
+        if (!mounted) return;
+      }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
     // Also after Cancel: a save that timed out may still have reached the server.
     await refresh();
@@ -92,12 +113,12 @@ class _MarketScreenState extends State<MarketScreen> {
     ));
   }
 
-  Future<void> confirmWithdraw(Listing row) async {
+  Future<bool> confirm(String title, String content, String action) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Withdraw listing?'),
-        content: Text('${row.have} for ${row.want} will no longer be offered.'),
+        title: Text(title),
+        content: Text(content),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -105,13 +126,36 @@ class _MarketScreenState extends State<MarketScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Withdraw'),
+            child: Text(action),
           ),
         ],
       ),
     );
-    if (!mounted || confirmed != true) return;
+    return confirmed ?? false;
+  }
+
+  Future<void> confirmWithdraw(Listing row) async {
+    final confirmed = await confirm(
+        'Withdraw listing?',
+        '${row.have} for ${row.want} will no longer be offered.',
+        'Withdraw');
+    if (!mounted || !confirmed) return;
     await change(() => widget.store.withdraw(row), 'Listing withdrawn');
+  }
+
+  Future<void> confirmDeleteDraft(Listing row) async {
+    final confirmed = await confirm('Delete draft?',
+        'It is only on this phone and cannot be recovered.', 'Delete');
+    if (!mounted || !confirmed) return;
+    var message = 'Draft deleted';
+    try {
+      await drafts.delete(row.id);
+    } catch (_) {
+      message = 'Could not delete the draft. Try again.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> preview(List<TradeParticipant> trade) async {
@@ -167,6 +211,11 @@ class _MarketScreenState extends State<MarketScreen> {
         ],
         selected: {mineOnly},
         onSelectionChanged: (value) => setState(() => mineOnly = value.single),
+      ),
+      DraftSection(
+        userId: me,
+        onOpen: openForm,
+        onDelete: confirmDeleteDraft,
       ),
       if (visible.isEmpty) const Center(child: Text('No listings yet.')),
       for (final row in visible)

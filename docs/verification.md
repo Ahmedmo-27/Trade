@@ -35,6 +35,8 @@ Lecture 6 distinguishes short-lived widget state from shared state. The selected
 
 Lecture 5 covers HTTP and JSON. Listing.fromJson parses rows. The matching algorithm groups active listings by wanted item and follows the give-to-next direction. Proposal previews send listing IDs and versions. The database checks availability again before committing. The Node proxy and the direct Supabase client both use the same two database functions.
 
+Lab 6 covers Riverpod. DraftsNotifier in lib/drafts.dart holds the unfinished listings and saves them on the phone with SharedPreferences, as one JSON list for each account. Save draft creates or updates a draft, the Listings tab reads them, and the bin icon deletes one. Publishing a draft removes it from the phone.
+
 ## Verification limits
 
 The included in-memory HTTP handler tests do not execute PostgreSQL. The account-flow widget test uses in-memory listings and a fake proposal repository. Run the multi-account suite separately against local Supabase and perform the real Android checks above before submission.

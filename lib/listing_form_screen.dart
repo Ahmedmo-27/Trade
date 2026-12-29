@@ -47,14 +47,18 @@ class ListingFormScreen extends StatefulWidget {
     super.key,
     required this.onSave,
     required this.onUpload,
+    this.onSaveDraft,
     this.listing,
     this.pick = pickPhotos,
   });
 
-  /// The listing being edited, or null for a new one.
+  /// The listing or draft being edited, or null for a new one.
   final Listing? listing;
 
   final Future<void> Function(ListingDraft draft) onSave;
+
+  /// Keeps an unfinished listing on this phone. Null hides the button.
+  final Future<void> Function(Listing draft)? onSaveDraft;
 
   /// Stores one photo and returns its key.
   final Future<String> Function(Uint8List bytes) onUpload;
@@ -177,6 +181,52 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
         wantItem: wantItem.isEmpty ? null : wantItem,
         minCondition: minCondition,
       );
+
+  /// Whatever is filled in so far, without checking it.
+  Listing unfinished() => Listing(
+        widget.listing?.id ?? '${DateTime.now().microsecondsSinceEpoch}',
+        widget.listing?.owner ?? '',
+        have,
+        '',
+        1,
+        'draft',
+        details: ItemDetails(
+          category: category,
+          condition: condition,
+          description: description,
+          photos: [...photos],
+          area: area,
+          // Empty means no faults, so an undescribed fault stays unanswered.
+          faults: switch (hasFaults) {
+            false => '',
+            true when faults.isNotEmpty => faults,
+            _ => null,
+          },
+          specs: {...specs},
+          included: [...included],
+        ),
+        wantCategory: wantCategory,
+        wantItem: wantItem.isEmpty ? null : wantItem,
+        minCondition: minCondition,
+      );
+
+  Future<void> saveDraft() async {
+    if (busy) return;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await widget.onSaveDraft!(unfinished());
+      if (mounted) Navigator.pop(context, false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        saving = false;
+        error = 'Could not save the draft on this phone. Try again.';
+      });
+    }
+  }
 
   Iterable<String> get extras => itemExtras.where((extra) =>
       extra != 'Charger' || (itemCategories[category]?.powered ?? true));
@@ -792,7 +842,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isNew = widget.listing == null;
+    final isNew =
+        widget.listing == null || widget.listing!.status == 'draft';
     final colors = Theme.of(context).colorScheme;
     return PopScope(
       // Back goes to the previous step, and leaves only from the first.
@@ -804,6 +855,13 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
         appBar: AppBar(
           title: Text(isNew ? 'New listing' : 'Edit listing'),
           scrolledUnderElevation: 0,
+          actions: [
+            if (widget.onSaveDraft != null)
+              TextButton(
+                onPressed: busy ? null : saveDraft,
+                child: const Text('Save draft'),
+              ),
+          ],
         ),
         body: Theme(
           data: Theme.of(context).copyWith(

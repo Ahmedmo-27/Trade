@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trade/listing.dart';
 import 'package:trade/listing_store.dart';
@@ -43,13 +44,15 @@ void main() {
     FakeListings store, {
     bool matches = false,
   }) =>
-      tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: MarketScreen(
-            store: store,
-            repository: FakeProposalRepository(),
-            showMatches: matches,
-            pick: pickOne,
+      tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: MarketScreen(
+              store: store,
+              repository: FakeProposalRepository(),
+              showMatches: matches,
+              pick: pickOne,
+            ),
           ),
         ),
       ));
