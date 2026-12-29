@@ -40,6 +40,10 @@ class SupabaseProposalRepository implements ProposalRepository {
       final body = Map<String, Object>.of(params)..remove('proposal_id');
       return _post(path, body);
     }
+    return _rpc(function, params);
+  }
+
+  Future<Proposal> _rpc(String function, Map<String, Object> params) async {
     try {
       final data = await _supabase.rpc(function, params: params).timeout(_timeout);
       return Proposal.fromJson(data as Map<String, dynamic>);
@@ -49,6 +53,35 @@ class SupabaseProposalRepository implements ProposalRepository {
       }
       throw const ProposalException('Unable to save the proposal. Refresh and try again.');
     }
+  }
+
+  // The Node proxy has no route for receipts or contacts, so these go direct.
+  @override
+  Future<Proposal> confirmReceived(String proposalId) =>
+      _rpc('confirm_received', {'proposal_id': proposalId});
+
+  @override
+  Future<Map<String, TraderContact>> contacts() async {
+    final rows =
+        await _supabase.from('trader_contacts').select().timeout(_timeout);
+    return {
+      for (final row in rows)
+        row['user_id'] as String: TraderContact(
+          name: row['name'] as String,
+          phone: row['phone'] as String,
+        ),
+    };
+  }
+
+  @override
+  Future<void> saveContact(TraderContact contact) async {
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) throw const ProposalException('Sign in first');
+    await _supabase.from('trader_contacts').upsert({
+      'user_id': userId,
+      'name': contact.name,
+      'phone': contact.phone,
+    }).timeout(_timeout);
   }
 
   @override

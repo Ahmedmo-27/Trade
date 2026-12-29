@@ -1,8 +1,8 @@
 # Trade demonstration and acceptance checks
 
-The shared Trade project already has both migrations. Do not rerun them there. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
+The shared Trade project already has all four migrations. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
 
-Source base is GitHub 8df8916 plus the changes in this package. Use a clean Supabase test project. Keep the earlier database and its listings untouched. The two ordered migrations are for a new schema only.
+Source base is GitHub 8df8916 plus the changes in this package. Use a clean Supabase test project. Keep the earlier database and its listings untouched. Run the four migrations in name order.
 
 | Jira | Check | Expected observation |
 | --- | --- | --- |
@@ -13,6 +13,19 @@ Source base is GitHub 8df8916 plus the changes in this package. Use a clean Supa
 | KAN-38 | Have Mohamed accept and Sara decline. Start the three-way proposal again and have both accept. | A decline leaves items available. The final unanimous approval commits exactly three listings. The competing direct offer expires. |
 | KAN-38 | Publish a fresh inverse pair and accept. Withdraw a different listing after the preview opens. | The direct pair commits. The stale preview fails without a partial commitment. |
 | KAN-39 | Run the Windows build script, install on an emulator, and repeat the demo. | Capture the actual checks log, APK hash, device ID and observed result. |
+
+## Item details and handover (29 December)
+
+A listing now has a category, brand and model, details for that category, what is included, a condition, known faults, a description, an area and one to five photos. The request has a category with an optional brand or model and an optional minimum condition. The database and the app apply the same rule. test/fixtures/match_cases.json is checked against both.
+
+| Check | Expected observation |
+| --- | --- |
+| Offer a Canon EOS R50 (Like new) for any phone. From another account offer a used phone for any camera, Like new or better. | Both accounts see a direct match. Editing the camera to Used removes it. |
+| Confirm or accept a trade for the first time. | The app asks for a name and phone. Cancel sends nothing. |
+| Open the trade before and after the last person accepts. | Names and phone numbers appear only once it is Agreed. |
+| Tap I received my item from each account. | The trade stays Agreed until the last receipt, then shows Completed. |
+
+Completed is worked out from the receipts. The database status stays agreed, so older builds can still open the inbox. An agreed trade cannot be cancelled in the app.
 
 ## Code walkthrough
 

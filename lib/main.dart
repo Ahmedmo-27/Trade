@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'brand_widgets.dart';
 import 'listing_store.dart';
 import 'login.dart';
 import 'market_screen.dart';
@@ -17,9 +18,8 @@ Future<void> main() async {
       String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 
   if (supabaseUrl.isEmpty || supabasePublishableKey.isEmpty) {
-    throw StateError(
-      'Pass SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY when launching Trade.',
-    );
+    runApp(const MissingSettingsApp());
+    return;
   }
 
   await Supabase.initialize(
@@ -37,6 +37,29 @@ Future<void> main() async {
       signedIn: buildSignedInApp,
     ),
   );
+}
+
+/// Shown when the app was built without its Supabase settings.
+class MissingSettingsApp extends StatelessWidget {
+  const MissingSettingsApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Trade',
+        debugShowCheckedModeBanner: false,
+        theme: tradeTheme(Brightness.light),
+        darkTheme: tradeTheme(Brightness.dark),
+        home: const Scaffold(
+          body: SafeArea(
+            child: EmptyState(
+              icon: Icons.settings_outlined,
+              title: 'Supabase settings are missing',
+              message: 'Stop the app and run it again with '
+                  '--dart-define-from-file=server/.env',
+            ),
+          ),
+        ),
+      );
 }
 
 // Listings and Matches share the same data but show different results.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../brand_widgets.dart';
+import '../listing_detail_screen.dart';
 import 'proposal.dart';
 
 /// Shows who gives what to whom as a closed loop, like the logo, highlighting
@@ -11,6 +12,7 @@ class TransferList extends StatelessWidget {
     required this.participants,
     required this.currentUserId,
     this.status,
+    this.opensItems = true,
   });
 
   final List<TradeParticipant> participants;
@@ -18,6 +20,10 @@ class TransferList extends StatelessWidget {
 
   /// Null before the trade is proposed, when there are no decisions to show.
   final ProposalStatus? status;
+
+  /// Whether tapping a transfer shows its item. Off where a tap means something
+  /// else.
+  final bool opensItems;
 
   String _name(int index) => participants[index].name ?? 'Trader ${index + 1}';
 
@@ -27,18 +33,28 @@ class TransferList extends StatelessWidget {
     return Column(
       children: [
         for (final (index, giver) in participants.indexed)
-          _transfer(index, giver, (index + 1) % participants.length, theme),
+          _transfer(
+              context, index, giver, (index + 1) % participants.length, theme),
       ],
     );
   }
 
+  void _openItem(BuildContext context, TradeParticipant giver) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) =>
+          ListingDetailScreen(item: giver.item, details: giver.details),
+    ));
+  }
+
   Widget _transfer(
+    BuildContext context,
     int index,
     TradeParticipant giver,
     int next,
     ThemeData theme,
   ) {
     final colors = theme.colorScheme;
+    final canOpen = opensItems && !giver.details.isEmpty;
     final gives = giver.userId == currentUserId;
     final receives = participants[next].userId == currentUserId;
     final (icon, nodeColor, onNode) = gives
@@ -73,43 +89,54 @@ class TransferList extends StatelessWidget {
             child: Card(
               margin: const EdgeInsets.symmetric(vertical: 6),
               color: gives || receives ? colors.primaryContainer : null,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 6,
-                  children: [
-                    Text.rich(
-                      TextSpan(
-                        text: gives ? 'You give ' : '${_name(index)} gives ',
-                        children: [
-                          TextSpan(
-                            text: giver.item,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          TextSpan(
-                              text: ' to ${receives ? 'you' : _name(next)}'),
-                        ],
-                      ),
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                    if (status != null)
-                      Row(
-                        spacing: 6,
-                        children: [
-                          Icon(_decisionIcon(giver.decision),
-                              size: 16, color: colors.onSurfaceVariant),
-                          Expanded(
-                            child: Text(
-                              '${gives ? 'You' : _name(index)}: '
-                              '${_decisionLabel(giver.decision)}',
-                              style: theme.textTheme.bodyMedium
-                                  ?.copyWith(color: colors.onSurfaceVariant),
+              child: InkWell(
+                onTap: canOpen ? () => _openItem(context, giver) : null,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          text: gives ? 'You give ' : '${_name(index)} gives ',
+                          children: [
+                            TextSpan(
+                              text: giver.item,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w800),
                             ),
-                          ),
-                        ],
+                            TextSpan(
+                                text: ' to ${receives ? 'you' : _name(next)}'),
+                          ],
+                        ),
+                        style: theme.textTheme.bodyLarge,
                       ),
-                  ],
+                      if (giver.details.summary.isNotEmpty)
+                        Text(giver.details.summary,
+                            style: theme.textTheme.bodyMedium),
+                      if (canOpen)
+                        Text('View item',
+                            style: theme.textTheme.labelLarge
+                                ?.copyWith(color: colors.primary)),
+                      if (status != null)
+                        Row(
+                          spacing: 6,
+                          children: [
+                            Icon(_decisionIcon(giver.decision),
+                                size: 16, color: colors.onSurfaceVariant),
+                            Expanded(
+                              child: Text(
+                                '${gives ? 'You' : _name(index)}: '
+                                '${_decisionLabel(giver.decision)}',
+                                style: theme.textTheme.bodyMedium
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

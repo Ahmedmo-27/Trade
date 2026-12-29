@@ -8,6 +8,15 @@ abstract interface class ProposalRepository {
   Future<List<Proposal>> list();
 
   Future<Proposal> respond(String proposalId, {required bool accept});
+
+  /// Records that the signed-in user has their item. Safe to repeat.
+  Future<Proposal> confirmReceived(String proposalId);
+
+  /// By user ID: the signed-in user's own contact, if saved, and those of
+  /// traders they have agreed a trade with.
+  Future<Map<String, TraderContact>> contacts();
+
+  Future<void> saveContact(TraderContact contact);
 }
 
 /// Carries a message that is safe to show to the user.

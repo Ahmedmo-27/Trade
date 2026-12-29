@@ -22,6 +22,7 @@ try {
   }
   Invoke-TradeCheck node @('server/handler.test.mjs')
   Invoke-TradeCheck node @('server/app.test.mjs')
+  Invoke-TradeCheck node @('worker/index.test.mjs')
   Invoke-TradeCheck flutter @('pub', 'get')
   Invoke-TradeCheck flutter @('analyze', '--no-pub')
   Invoke-TradeCheck flutter @('test', '--no-pub', '--reporter', 'expanded')

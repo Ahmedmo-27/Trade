@@ -23,14 +23,31 @@ test('Trade migrations and account boundaries', async t => {
     insert into public.listings values (42);
   `);
   const migrations = new URL('../../supabase/migrations/', import.meta.url);
-  for (const name of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) {
-    await db.exec(readFileSync(new URL(name, migrations), 'utf8'));
-  }
-  assert.deepEqual(await rows('select id from public.listings'), [{id:42}]);
   const users = Array.from({length:4}, () => randomUUID());
   for (const id of users) await rows('insert into auth.users values ($1)', id);
-  await db.exec('set role authenticated');
   const login = i => rows("select set_config('request.jwt.claim.sub',$1,false)", users[i]);
+  const names = readdirSync(migrations).filter(f => f.endsWith('.sql')).sort();
+  const migrate = name => db.exec(readFileSync(new URL(name, migrations), 'utf8'));
+  for (const name of names.slice(0, 2)) await migrate(name);
+  // The shared database already holds trades when the later migrations arrive.
+  const older = [];
+  for (const [i, have, want] of [[0,'Kite','Rope'],[1,'Rope','Kite']]) {
+    await login(i);
+    older.push((await one('insert into app_listings(have,want) values ($1,$2) returning id', have, want)).id);
+  }
+  const olderOffer = (await one('select create_proposal($1::uuid[], $2::int[]) as p', older, [1,1])).p;
+  for (const name of names.slice(2)) await migrate(name);
+  assert.deepEqual(await rows('select id from public.listings'), [{id:42}]);
+  assert.deepEqual(await rows('select version from app_listings'), [{version:1},{version:1}]);
+  assert.equal((await one('select status from proposals')).status, 'pending');
+  const cases = JSON.parse(readFileSync(new URL('../../test/fixtures/match_cases.json', import.meta.url)));
+  for (const c of cases) {
+    const {fits} = await one(`select private.listing_fits(
+      jsonb_populate_record(null::public.app_listings, $1),
+      jsonb_populate_record(null::public.app_listings, $2)) as fits`, c.giver, c.receiver);
+    assert.equal(fits, c.fits, c.name);
+  }
+  await db.exec('set role authenticated');
   async function publish(i, have, want) {
     await login(i);
     return (await one('insert into app_listings(have,want) values ($1,$2) returning id', have, want)).id;
@@ -43,6 +60,9 @@ test('Trade migrations and account boundaries', async t => {
     await login(i);
     return (await one('select respond_to_proposal($1,$2) as p',id,accept)).p.status;
   }
+  await t.test('an older pending offer can still be agreed', async () => {
+    assert.equal(await reply(0,olderOffer.id,true),'agreed');
+  });
   const active = async () => (await rows("select id from app_listings where status='active'")).length;
   const fixtures = JSON.parse(readFileSync(new URL('../../docs/fixtures.json',import.meta.url)));
   const ids = [];
@@ -128,4 +148,70 @@ test('Trade migrations and account boundaries', async t => {
       await rows("update app_listings set status='withdrawn' where id=$1",mine);
     });
   }
+  const columns = ['have','want','category','condition','description','photos',
+    'want_category','want_item','want_min_condition','area','faults','specs','included'];
+  const defaults = {photos:[],specs:{},included:[]};
+  async function publishItem(i, item) {
+    await login(i);
+    return (await one(`insert into app_listings(${columns}) values (${columns.map((_,n) => '$'+(n+1))}) returning id`,
+      ...columns.map(c => item[c] ?? defaults[c] ?? null))).id;
+  }
+  const canon = {have:'Canon EOS R50',category:'Cameras',condition:'like_new',description:'Two years old',
+    want:'Any phone',want_category:'Phones'};
+  const phone = {have:'Pixel 9',category:'Phones',condition:'good',description:'Small scratch',
+    want:'Any camera',want_category:'Cameras',want_min_condition:'like_new'};
+  await t.test('invalid details are rejected', async () => {
+    for (const bad of [{category:'Boats'},{condition:'used'},{area:' '},{faults:'x'.repeat(301)},
+      {included:['Kitten']},{included:[null]},{specs:[]},{specs:{Lens:1}},{specs:{Lens:['a']}},{specs:{Lens:null}},
+      {specs:{Lens:'x'.repeat(1000)}},{photos:['https://example.com/a.jpg']},
+      {photos:Array(6).fill(`${users[0]}/${users[0]}`)},{want_category:null,want_min_condition:'new'}]) {
+      await assert.rejects(publishItem(0,{...canon,...bad}),{code:'23514'},JSON.stringify(bad));
+    }
+  });
+  await t.test('an item below the wanted condition cannot be proposed', async () => {
+    const mine = await publishItem(0,{...canon,condition:'good'});
+    await assert.rejects(propose(mine,await publishItem(1,phone)),{code:'PT409'});
+  });
+  await t.test('an older app editing only the text clears the old limits', async () => {
+    const id = await publishItem(0,phone);
+    const row = await one(`update app_listings set want='Drum' where id=$1
+      returning want_category,want_item,want_min_condition`,id);
+    assert.deepEqual(row,{want_category:null,want_item:null,want_min_condition:null});
+  });
+  await t.test('contacts open on agreement and everyone confirms receipt', async () => {
+    const photo = `${users[2]}/${randomUUID()}`;
+    const extra = {area:'Maadi',faults:'',specs:{Lens:'18-45mm'},included:['Charger']};
+    const mine = await publishItem(2,{...canon,...extra,photos:[photo]});
+    const theirs = await publishItem(3,phone);
+    for (const i of [2,3]) {
+      await login(i);
+      await rows('insert into trader_contacts(name,phone) values ($1,$2)','Trader '+i,'+20 100 000 000'+i);
+    }
+    await assert.rejects(rows('insert into trader_contacts(user_id,name,phone) values ($1,$2,$3)',
+      users[1],'Fake','01000000000'),{code:'42501'});
+    const contacts = async i => {
+      await login(i);
+      return (await rows('select name from trader_contacts order by name')).map(r => r.name);
+    };
+    const received = async (i, id) => {
+      await login(i);
+      return (await one('select confirm_received($1) as p',id)).p.participants.map(p => p.received_at !== null);
+    };
+    await login(2);
+    const offer = (await one('select create_proposal($1::uuid[], $2::int[]) as p',[mine,theirs],[1,1])).p;
+    assert.deepEqual(offer.participants[0].details,
+      {category:'Cameras',condition:'like_new',description:'Two years old',photos:[photo],...extra});
+    assert.deepEqual(await contacts(3),['Trader 3']);
+    await assert.rejects(received(2,offer.id),{code:'PT409'});
+    assert.equal(await reply(3,offer.id,true),'agreed');
+    assert.deepEqual(await contacts(2),['Trader 2','Trader 3']);
+    assert.deepEqual(await contacts(3),['Trader 2','Trader 3']);
+    // Account 1 agreed an earlier trade with account 2, but never with account 3.
+    assert.deepEqual(await contacts(1),['Trader 2']);
+    assert.deepEqual(await rows("update trader_contacts set name='Hacked' returning name"),[]);
+    await assert.rejects(received(1,offer.id),{code:'PT404'});
+    assert.deepEqual(await received(2,offer.id),[true,false]);
+    assert.deepEqual(await received(2,offer.id),[true,false]);
+    assert.deepEqual(await received(3,offer.id),[true,true]);
+  });
 });

@@ -97,4 +97,17 @@ void main() {
     expect(find.text('Accept'), findsOneWidget);
     expect(find.text('Decline'), findsOneWidget);
   });
+
+  testWidgets('without contact details, cancelling the prompt sends nothing',
+      (tester) async {
+    repository.savedContacts = {};
+    await openPreview(tester, directTrade);
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your contact details'), findsOneWidget);
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+    expect(repository.createCalls, isEmpty);
+    expect(find.text('Confirm'), findsOneWidget);
+  });
 }

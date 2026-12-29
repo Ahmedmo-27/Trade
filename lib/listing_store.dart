@@ -1,13 +1,21 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'item_details.dart';
 import 'listing.dart';
 
 abstract interface class Listings {
   String get userId;
   Future<List<Listing>> load();
-  Future<void> publish(String have, String want);
-  Future<void> edit(Listing row, String have, String want);
+  Future<void> publish(ListingDraft draft);
+  Future<void> edit(Listing row, ListingDraft draft);
   Future<void> withdraw(Listing row);
+
+  /// Stores a photo and returns its key for [ItemDetails.photos].
+  Future<String> uploadPhoto(Uint8List bytes);
 }
 
 class ListingStore implements Listings {
@@ -43,19 +51,19 @@ class ListingStore implements Listings {
   }
 
   @override
-  Future<void> publish(String have, String want) async {
+  Future<void> publish(ListingDraft draft) async {
     _checkSession();
     await client
         .from('app_listings')
-        .insert({'have': have, 'want': want})
+        .insert(draft.toJson())
         .timeout(const Duration(seconds: 15));
   }
 
   @override
-  Future<void> edit(Listing row, String have, String want) async {
+  Future<void> edit(Listing row, ListingDraft draft) async {
     _checkSession();
     // Matching the version stops an old screen overwriting a newer change.
-    await client.from('app_listings').update({'have': have, 'want': want})
+    await client.from('app_listings').update(draft.toJson())
         .eq('owner_id', userId).eq('id', row.id)
         .eq('version', row.version).eq('status', 'active')
         .select('id').single().timeout(const Duration(seconds: 15));
@@ -68,5 +76,26 @@ class ListingStore implements Listings {
         .eq('owner_id', userId).eq('id', row.id)
         .eq('version', row.version).eq('status', 'active')
         .select('id').single().timeout(const Duration(seconds: 15));
+  }
+
+  // shortcut: a photo stays in R2 if its listing is never saved or drops it,
+  // add a cleanup job if storage grows.
+  @override
+  Future<String> uploadPhoto(Uint8List bytes) async {
+    _checkSession();
+    final response = await http
+        .post(
+          Uri.parse(photosUrl),
+          headers: {
+            'Authorization': 'Bearer ${client.auth.currentSession?.accessToken}',
+            'apikey': const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+          },
+          body: bytes,
+        )
+        .timeout(const Duration(seconds: 60));
+    if (response.statusCode != 201) {
+      throw StateError('Photo upload failed: ${response.statusCode}');
+    }
+    return (jsonDecode(response.body) as Map<String, dynamic>)['key'] as String;
   }
 }

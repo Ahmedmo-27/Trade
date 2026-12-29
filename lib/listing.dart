@@ -1,10 +1,60 @@
+import 'item_details.dart';
 import 'proposals/proposal.dart';
 
 String itemKey(String value) =>
     value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
 
+/// For example "Any camera, Like new or better".
+String _summary(String want, ItemCondition? minimum) => switch (minimum) {
+      null || ItemCondition.fair => want,
+      ItemCondition.brandNew => '$want, New only',
+      _ => '$want, ${minimum.label} or better',
+    };
+
+/// What a trader fills in, before the database adds an ID, owner and version.
+class ListingDraft {
+  const ListingDraft({
+    required this.have,
+    required this.details,
+    required this.wantCategory,
+    this.wantItem,
+    this.minCondition,
+  });
+
+  final String have;
+  final ItemDetails details;
+  final String wantCategory;
+  final String? wantItem;
+  final ItemCondition? minCondition;
+
+  /// Always readable text, because older app builds only know `have` and `want`.
+  String get want => wantItem ?? itemCategories[wantCategory]!.any;
+
+  String get wantSummary => _summary(want, minCondition);
+
+  Map<String, dynamic> toJson() => {
+        'have': have,
+        'want': want,
+        ...details.toJson(),
+        'want_category': wantCategory,
+        'want_item': wantItem,
+        'want_min_condition': minCondition?.code,
+      };
+}
+
 class Listing {
-  const Listing(this.id, this.owner, this.have, this.want, this.version, this.status);
+  const Listing(
+    this.id,
+    this.owner,
+    this.have,
+    this.want,
+    this.version,
+    this.status, {
+    this.details = const ItemDetails(),
+    this.wantCategory,
+    this.wantItem,
+    this.minCondition,
+  });
 
   /// Reads a database row and rejects invalid data.
   factory Listing.fromJson(Map<String, dynamic> row) {
@@ -28,6 +78,10 @@ class Listing {
     return Listing(
       text('id'), text('owner_id'), have, want,
       version, text('status'),
+      details: ItemDetails.fromJson(row),
+      wantCategory: row['want_category'] as String?,
+      wantItem: row['want_item'] as String?,
+      minCondition: ItemCondition.parse(row['want_min_condition']),
     );
   }
 
@@ -39,16 +93,29 @@ class Listing {
         'want': want,
         'version': version,
         'status': status,
+        ...details.toJson(),
+        'want_category': wantCategory,
+        'want_item': wantItem,
+        'want_min_condition': minCondition?.code,
       };
 
   final String id, owner, have, want, status;
   final int version;
+  final ItemDetails details;
+
+  /// Null on listings that only have the [want] text.
+  final String? wantCategory;
+  final String? wantItem;
+  final ItemCondition? minCondition;
+
+  String get wantSummary => _summary(want, minCondition);
 
   TradeParticipant get participant => TradeParticipant(
         userId: owner,
         listingId: id,
         listingVersion: version,
         item: have,
+        details: details,
       );
 }
 
@@ -66,6 +133,25 @@ class Transfer {
   String get item => from.have;
 }
 
+/// Must match private.listing_fits in the listing specs migration.
+/// test/fixtures/match_cases.json checks both.
+bool _fits(Listing giver, Listing receiver) {
+  final offered = itemKey(giver.have);
+  if (offered.isEmpty) return false;
+  if (receiver.wantCategory == null) return offered == itemKey(receiver.want);
+  if (giver.details.category != receiver.wantCategory) return false;
+
+  final wanted = receiver.wantItem;
+  if (wanted != null &&
+      !offered.split(' ').toSet().containsAll(itemKey(wanted).split(' '))) {
+    return false;
+  }
+  final minimum = receiver.minCondition;
+  final condition = giver.details.condition;
+  return minimum == null ||
+      (condition != null && condition.index >= minimum.index);
+}
+
 Transfer? _transferBetween(Listing giver, Listing receiver) {
   if (giver.status != 'active' || receiver.status != 'active') {
     return null;
@@ -74,8 +160,7 @@ Transfer? _transferBetween(Listing giver, Listing receiver) {
     return null;
   }
 
-  final offered = itemKey(giver.have);
-  if (offered.isEmpty || offered != itemKey(receiver.want)) {
+  if (!_fits(giver, receiver)) {
     return null;
   }
   return Transfer._(from: giver, to: receiver);
@@ -108,21 +193,27 @@ List<Listing> _latestListings(List<Listing> listings) {
 /// Each trade starts at my listing and follows the direction items move.
 List<List<TradeParticipant>> findTrades(List<Listing> listings, String me) {
   final mine = <Listing>[];
-  final recipients = <String, List<Listing>>{};
+  // Requests by category, and older ones by their exact text.
+  final byCategory = <String, List<Listing>>{};
+  final byText = <String, List<Listing>>{};
   for (final row in _latestListings(listings)) {
     if (row.status != 'active') continue;
     if (row.owner == me) {
       mine.add(row);
     } else {
-      final wanted = itemKey(row.want);
-      final candidates = recipients[wanted] ?? <Listing>[];
-      candidates.add(row);
-      recipients[wanted] = candidates;
+      final category = row.wantCategory;
+      if (category == null) {
+        (byText[itemKey(row.want)] ??= []).add(row);
+      } else {
+        (byCategory[category] ??= []).add(row);
+      }
     }
   }
 
-  List<Transfer> outgoing(Listing giver) =>
-      transfersFrom(giver, recipients[itemKey(giver.have)] ?? const []);
+  List<Transfer> outgoing(Listing giver) => transfersFrom(giver, [
+        ...?byText[itemKey(giver.have)],
+        ...?byCategory[giver.details.category],
+      ]);
 
   // Only the first listing belongs to me. Each ordered ID path therefore
   // has one starting point, even when several owners list the same item.

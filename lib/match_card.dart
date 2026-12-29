@@ -57,7 +57,11 @@ class MatchCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              TransferList(participants: trade, currentUserId: currentUserId),
+              TransferList(
+                participants: trade,
+                currentUserId: currentUserId,
+                opensItems: false,
+              ),
             ],
           ),
         ),

@@ -1,3 +1,5 @@
+import '../item_details.dart';
+
 /// `pending` until every trader accepts (`agreed`), one declines (`declined`),
 /// or a listing changes first (`expired`). Only `pending` can change.
 enum ProposalStatus { pending, agreed, declined, expired }
@@ -14,7 +16,9 @@ class TradeParticipant {
     required this.listingVersion,
     required this.item,
     this.name,
+    this.details = const ItemDetails(),
     this.decision = Decision.pending,
+    this.receivedAt,
   });
 
   factory TradeParticipant.fromJson(Map<String, dynamic> json) =>
@@ -23,7 +27,10 @@ class TradeParticipant {
         listingId: json['listing_id'] as String,
         listingVersion: json['listing_version'] as int,
         item: json['item'] as String,
+        details: ItemDetails.fromJson(
+            json['details'] as Map<String, dynamic>? ?? const {}),
         decision: Decision.values.byName(json['decision'] as String),
+        receivedAt: DateTime.tryParse(json['received_at'] as String? ?? ''),
       );
 
   final String userId;
@@ -33,7 +40,21 @@ class TradeParticipant {
 
   /// Null until the schema has display names (KAN-36).
   final String? name;
+
+  /// The item as it was when the trade was proposed.
+  final ItemDetails details;
   final Decision decision;
+
+  /// When this trader confirmed getting the item they were promised.
+  final DateTime? receivedAt;
+}
+
+/// Shared only between traders who agreed a trade.
+class TraderContact {
+  const TraderContact({required this.name, required this.phone});
+
+  final String name;
+  final String phone;
 }
 
 class Proposal {
@@ -61,6 +82,15 @@ class Proposal {
   final ProposalStatus status;
   final String? statusReason;
   final List<TradeParticipant> participants;
+
+  /// Agreed, and every trader has their item. The database keeps `agreed`.
+  bool get isCompleted =>
+      status == ProposalStatus.agreed &&
+      participants.every((p) => p.receivedAt != null);
+
+  bool needsReceiptFrom(String userId) =>
+      status == ProposalStatus.agreed &&
+      participants.any((p) => p.userId == userId && p.receivedAt == null);
 
   bool needsResponseFrom(String userId) =>
       status == ProposalStatus.pending &&

@@ -2,6 +2,8 @@
 
 [Matching task](https://miuegypt-team-io7wz2z6.atlassian.net/browse/KAN-44) · [Listing rules](https://miuegypt-team-io7wz2z6.atlassian.net/browse/KAN-41) · [Dart code](../lib/listing.dart) · [Tests](../test/listing_test.dart)
 
+> **Updated 29 December.** Requests can now name a category, words from the brand or model, and a minimum condition. `_fits` in `lib/listing.dart` holds the rule, and `findTrades` also groups requests by category. A listing without a wanted category still compares its text exactly as described here. The line numbers and code tables below describe the earlier version.
+
 A listing is a point in the exchange graph. A transfer is one arrow between two listings. Draw the arrow in the direction the item moves. Both listings must be active and their owners must be different. Compare the first listing's **Have** with the second listing's **Want**.
 
 ## Trace the demo by hand
