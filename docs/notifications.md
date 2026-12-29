@@ -19,7 +19,7 @@ In the Supabase SQL Editor run `supabase/migrations/20261229000000_device_tokens
 
 ## 4. Function secrets (Supabase dashboard > Edge Functions > Secrets)
 - `FIREBASE_SERVICE_ACCOUNT`: the whole JSON from Firebase > Project settings > Service accounts > Generate new private key.
-- `WEBHOOK_SECRET`: a long random text you make up.
+- `WEBHOOK_SECRET`: the value of `notify_proposal_webhook_secret` in Supabase > Integrations > Vault (created in step 6).
 
 Never commit or share the private key file.
 
@@ -28,10 +28,9 @@ Never commit or share the private key file.
     npx supabase@3 link --project-ref YOUR_PROJECT_REF
     npx supabase@3 functions deploy notify-proposal --no-verify-jwt
 
-## 6. Webhook (Supabase dashboard > Database > Webhooks)
-- Table `app_proposal_participants`, event **Insert**
-- POST to the `notify-proposal` function URL
-- HTTP header `x-webhook-secret` with the same value as `WEBHOOK_SECRET`
+## 6. Webhook
+In the SQL Editor run `supabase/webhook.sql` once. It creates the secret and a trigger that calls
+`notify-proposal` for each new pending row in `app_proposal_participants`.
 
 ## 7. Try it
 Needs an Android phone, or an emulator with Google Play. Sign in as user B on it and allow

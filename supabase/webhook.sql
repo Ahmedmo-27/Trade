@@ -1,0 +1,32 @@
+-- Run once in the Supabase SQL Editor, after the migrations. Not in migrations/, because
+-- it needs pg_net and Vault (the tool/db tests have neither) and holds one project's URL.
+-- For another project, change the URL below.
+create extension if not exists pg_net;
+
+select vault.create_secret(
+  replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+  'notify_proposal_webhook_secret',
+  'Same value as the WEBHOOK_SECRET Edge Function secret'
+);
+
+create function public.notify_proposal() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform net.http_post(
+    url := 'https://enlmejhtpyaaofwfjauo.supabase.co/functions/v1/notify-proposal',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-webhook-secret', (select decrypted_secret from vault.decrypted_secrets
+                           where name = 'notify_proposal_webhook_secret')),
+    body := jsonb_build_object('type', tg_op, 'table', tg_table_name, 'record', to_jsonb(new))
+  );
+  return new;
+exception when others then
+  -- A failed notification must never block the offer itself.
+  raise warning 'notify_proposal: %', sqlerrm;
+  return new;
+end $$;
+revoke execute on function public.notify_proposal() from public, anon, authenticated;
+
+create trigger notify_proposal after insert on public.app_proposal_participants
+  for each row when (new.decision = 'pending') execute function public.notify_proposal();
