@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'account.dart';
 import 'listing_store.dart';
 import 'login.dart';
 import 'market_screen.dart';
@@ -47,6 +48,21 @@ Widget buildSignedInApp(User user) {
 
   return TradeApp(
     email: user.email,
+    account: AccountScreen(
+      email: user.email,
+      mobile:
+          user.userMetadata?['contact_mobile']?.toString() ?? user.phone ?? '',
+      photo: user.userMetadata?['avatar_url']?.toString() ?? '',
+      onSave: (mobile, photo) async {
+        if (client.auth.currentUser?.id != user.id) {
+          throw StateError('Session changed');
+        }
+        await client.auth.updateUser(UserAttributes(data: {
+          'contact_mobile': mobile,
+          'avatar_url': photo,
+        }));
+      },
+    ),
     onLogout: () => client.auth.signOut(scope: SignOutScope.local),
     pages: [
       MarketScreen(
@@ -119,9 +135,11 @@ class ThemeNotifier extends Notifier<ThemeMode> {
 }
 
 class TradeApp extends StatelessWidget {
-  const TradeApp({super.key, this.pages, this.email, this.onLogout});
+  const TradeApp(
+      {super.key, this.pages, this.account, this.email, this.onLogout});
 
   final List<Widget>? pages;
+  final AccountScreen? account;
   final String? email;
   final Future<void> Function()? onLogout;
 
@@ -130,7 +148,10 @@ class TradeApp extends StatelessWidget {
     if (screens == null) {
       return const Login();
     }
-    return TradeHome(pages: screens, email: email, onLogout: onLogout);
+    return TradeHome(
+        pages: [...screens, account ?? AccountScreen(email: email)],
+        email: email,
+        onLogout: onLogout);
   }
 
   @override
@@ -289,6 +310,11 @@ class _TradeHomeState extends State<TradeHome> {
           icon: Icon(Icons.handshake_outlined),
           selectedIcon: Icon(Icons.handshake),
           label: 'Proposals',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline),
+          selectedIcon: Icon(Icons.person),
+          label: 'Account',
         ),
       ],
     );
