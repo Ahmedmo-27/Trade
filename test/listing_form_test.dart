@@ -65,6 +65,18 @@ void main() {
     expect(find.text('Publish'), findsNothing);
   });
 
+  testWidgets('a phone on its side leaves room for the form', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 360);
+    addTearDown(tester.view.reset);
+    await openForm(tester, (_) async {});
+    expect(tester.getSize(find.byType(IndexedStack)).height, greaterThan(200));
+    await tapVisible(tester, find.text('From gallery'));
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Step 2 of 6'), findsOneWidget);
+  });
+
   testWidgets('Back returns to the last step with its text', (tester) async {
     await openForm(tester, (_) async {});
     await fill(tester);

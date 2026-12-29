@@ -771,72 +771,74 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
           const SizedBox.shrink(),
       ];
 
-  Widget stepBar(ColorScheme colors) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: Column(
-          spacing: 4,
-          children: [
-            Row(
-              children: [
-                for (final (index, (name, icon)) in _steps.indexed) ...[
-                  if (index > 0)
-                    Expanded(
+  String get stepLabel =>
+      'Step ${step + 1} of ${_steps.length} · ${_steps[step].$1}';
+
+  Widget stepIcons(ColorScheme colors) => Row(
+        children: [
+          for (final (index, (name, icon)) in _steps.indexed) ...[
+            if (index > 0)
+              Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  height: 2,
+                  color: index <= step
+                      ? colors.primary
+                      : colors.outlineVariant,
+                ),
+              ),
+            Semantics(
+              selected: index == step,
+              child: Tooltip(
+                message: name,
+                child: InkResponse(
+                  onTap: busy ? null : () => goTo(index),
+                  radius: 24,
+                  child: SizedBox(
+                    width: 40,
+                    height: 48,
+                    child: Center(
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 250),
-                        height: 2,
-                        color: index <= step
-                            ? colors.primary
-                            : colors.outlineVariant,
-                      ),
-                    ),
-                  Semantics(
-                    selected: index == step,
-                    child: Tooltip(
-                      message: name,
-                      child: InkResponse(
-                        onTap: busy ? null : () => goTo(index),
-                        radius: 24,
-                        child: SizedBox(
-                          width: 40,
-                          height: 48,
-                          child: Center(
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 250),
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: index == step
-                                    ? colors.primary
-                                    : index < step
-                                        ? colors.primaryContainer
-                                        : colors.surfaceContainerLowest,
-                                border: Border.all(
-                                  color: index <= step
-                                      ? colors.primary
-                                      : colors.outlineVariant,
-                                ),
-                              ),
-                              child: Icon(
-                                index < step ? Icons.check : icon,
-                                size: 18,
-                                color: index == step
-                                    ? colors.onPrimary
-                                    : index < step
-                                        ? colors.onPrimaryContainer
-                                        : colors.onSurfaceVariant,
-                              ),
-                            ),
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: index == step
+                              ? colors.primary
+                              : index < step
+                                  ? colors.primaryContainer
+                                  : colors.surfaceContainerLowest,
+                          border: Border.all(
+                            color: index <= step
+                                ? colors.primary
+                                : colors.outlineVariant,
                           ),
+                        ),
+                        child: Icon(
+                          index < step ? Icons.check : icon,
+                          size: 18,
+                          color: index == step
+                              ? colors.onPrimary
+                              : index < step
+                                  ? colors.onPrimaryContainer
+                                  : colors.onSurfaceVariant,
                         ),
                       ),
                     ),
                   ),
-                ],
-              ],
+                ),
+              ),
             ),
-            Text('Step ${step + 1} of ${_steps.length} · ${_steps[step].$1}'),
           ],
+        ],
+      );
+
+  Widget stepBar(ColorScheme colors) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Column(
+          spacing: 4,
+          children: [stepIcons(colors), Text(stepLabel)],
         ),
       );
 
@@ -845,6 +847,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
     final isNew =
         widget.listing == null || widget.listing!.status == 'draft';
     final colors = Theme.of(context).colorScheme;
+    // A phone on its side has no height to spare for a separate step bar.
+    final compact = MediaQuery.sizeOf(context).height < 500;
     return PopScope(
       // Back goes to the previous step, and leaves only from the first.
       canPop: !saving && step == 0,
@@ -853,7 +857,19 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(isNew ? 'New listing' : 'Edit listing'),
+          title: compact
+              ? Row(
+                  spacing: 16,
+                  children: [
+                    Expanded(
+                      child: Text(stepLabel,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ),
+                    SizedBox(width: 264, child: stepIcons(colors)),
+                  ],
+                )
+              : Text(isNew ? 'New listing' : 'Edit listing'),
           scrolledUnderElevation: 0,
           actions: [
             if (widget.onSaveDraft != null)
@@ -874,7 +890,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
           ),
           child: Column(
             children: [
-              stepBar(colors),
+              if (!compact) stepBar(colors),
               // Keeps every step alive, so going back loses nothing.
               Expanded(
                 child: IndexedStack(

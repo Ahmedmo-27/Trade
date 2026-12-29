@@ -34,11 +34,13 @@ class EmptyState extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
+    this.action,
   });
 
   final IconData icon;
   final String title;
   final String message;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +79,10 @@ class EmptyState extends StatelessWidget {
                   ?.copyWith(color: colors.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
+            if (action case final action?) ...[
+              const SizedBox(height: 24),
+              action,
+            ],
           ],
         ),
       ),
