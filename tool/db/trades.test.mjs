@@ -93,4 +93,17 @@ test('Trade migrations and account boundaries', async t => {
     assert.equal(await reply(3,p.id,true),'agreed');
     assert.equal(await active(),0);
   });
+  await t.test('only the owner edits, and an edit expires pending proposals', async () => {
+    const mine = await publish(0,'Book','Pen');
+    const theirs = await publish(1,'Pen','Book');
+    const offer = await propose(mine,theirs);
+    const edit = id => rows("update app_listings set want='Pencil' where id=$1 returning version",id);
+    await login(1);
+    assert.deepEqual(await edit(mine),[]);
+    await login(0);
+    assert.deepEqual(await edit(mine),[{version:2}]);
+    assert.equal((await one('select status from proposals where id=$1',offer.id)).status,'expired');
+    await login(3);
+    assert.deepEqual(await edit(d),[]);
+  });
 });

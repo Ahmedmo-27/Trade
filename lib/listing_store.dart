@@ -6,6 +6,7 @@ abstract interface class Listings {
   String get userId;
   Future<List<Listing>> load();
   Future<void> publish(String have, String want);
+  Future<void> edit(Listing row, String have, String want);
   Future<void> withdraw(Listing row);
 }
 
@@ -48,6 +49,16 @@ class ListingStore implements Listings {
         .from('app_listings')
         .insert({'have': have, 'want': want})
         .timeout(const Duration(seconds: 15));
+  }
+
+  @override
+  Future<void> edit(Listing row, String have, String want) async {
+    _checkSession();
+    // Matching the version stops an old screen overwriting a newer change.
+    await client.from('app_listings').update({'have': have, 'want': want})
+        .eq('owner_id', userId).eq('id', row.id)
+        .eq('version', row.version).eq('status', 'active')
+        .select('id').single().timeout(const Duration(seconds: 15));
   }
 
   @override
