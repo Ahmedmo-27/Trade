@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'proposals/proposal_widgets.dart';
+
 // A successful registration may still require an email confirmation.
 Future<bool> authenticateWithSupabase(
   String email,
@@ -28,14 +30,18 @@ class _LoginState extends State<Login> {
   final form = GlobalKey<FormState>();
   final email = TextEditingController();
   final password = TextEditingController();
+  final confirmation = TextEditingController();
   bool busy = false;
+  bool hidden = true;
   bool get register => widget.register;
   String message = '';
+  String? error;
 
   @override
   void dispose() {
     email.dispose();
     password.dispose();
+    confirmation.dispose();
     super.dispose();
   }
 
@@ -44,6 +50,7 @@ class _LoginState extends State<Login> {
     setState(() {
       busy = true;
       message = '';
+      error = null;
     });
     try {
       final authenticate = widget.authenticate ?? authenticateWithSupabase;
@@ -52,10 +59,10 @@ class _LoginState extends State<Login> {
       if (register && !signedIn) {
         Navigator.pop(context, email.text.trim());
       }
-    } on AuthException catch (error) {
-      message = error.message;
+    } on AuthException catch (exception) {
+      error = exception.message;
     } catch (_) {
-      message = 'Unable to connect. Please try again.';
+      error = 'Unable to connect. Please try again.';
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -76,12 +83,48 @@ class _LoginState extends State<Login> {
     return null;
   }
 
+  String? validateConfirmation(String? value) {
+    if (value == null || value.isEmpty) return 'Enter the password again';
+    return value == password.text ? null : 'The passwords do not match';
+  }
+
+  Widget passwordField({
+    required String label,
+    required TextEditingController controller,
+    required FormFieldValidator<String> validator,
+    required bool last,
+  }) =>
+      TextFormField(
+        controller: controller,
+        enabled: !busy,
+        autocorrect: false,
+        enableSuggestions: false,
+        obscureText: hidden,
+        textInputAction: last ? TextInputAction.done : TextInputAction.next,
+        decoration: InputDecoration(
+          labelText: label,
+          suffixIcon: IconButton(
+            tooltip: hidden ? 'Show password' : 'Hide password',
+            icon: Icon(hidden
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined),
+            onPressed: () => setState(() => hidden = !hidden),
+          ),
+        ),
+        validator: validator,
+        onFieldSubmitted: last ? (_) => submit() : null,
+      );
+
   Future<void> switchMode() async {
     if (register) {
       Navigator.pop(context);
       return;
     }
     password.clear();
+    setState(() {
+      message = '';
+      error = null;
+    });
     final address = await Navigator.push<String>(
       context,
       MaterialPageRoute<String>(
@@ -123,18 +166,25 @@ class _LoginState extends State<Login> {
                       decoration: const InputDecoration(labelText: 'Email'),
                       validator: validateEmail,
                     ),
-                    TextFormField(
+                    passwordField(
+                      label: 'Password',
                       controller: password,
-                      enabled: !busy,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Password'),
                       validator: validatePassword,
-                      onFieldSubmitted: (_) => submit(),
+                      last: !register,
                     ),
+                    if (register)
+                      passwordField(
+                        label: 'Confirm password',
+                        controller: confirmation,
+                        validator: validateConfirmation,
+                        last: true,
+                      ),
                     const SizedBox(height: 16),
                     if (message.isNotEmpty) Text(message),
+                    if (error case final error?) ...[
+                      ErrorNotice(error),
+                      const SizedBox(height: 16),
+                    ],
                     FilledButton(
                       onPressed: busy ? null : submit,
                       child: Text(busy ? 'Please wait.' : title),
