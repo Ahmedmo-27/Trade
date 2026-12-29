@@ -106,4 +106,26 @@ test('Trade migrations and account boundaries', async t => {
     await login(3);
     assert.deepEqual(await edit(d),[]);
   });
+  for (const [action, change] of [
+    ['edit', "update app_listings set want='Vase' where id=$1"],
+    ['withdrawal', "update app_listings set status='withdrawn' where id=$1"],
+  ]) {
+    await t.test(`after an ${action}, the old match cannot be submitted or agreed`, async () => {
+      const mine = await publish(0,'Clock','Lamp');
+      const theirs = await publish(1,'Lamp','Clock');
+      const offer = await propose(mine,theirs);
+      assert.equal(offer.status,'pending');
+      await login(1);
+      await rows(change,theirs);
+      // Account 2 can no longer agree the pending offer.
+      await assert.rejects(reply(1,offer.id,true),{code:'PT409'});
+      // Account 1 cannot submit the old match again.
+      await assert.rejects(propose(mine,theirs),{code:'PT409'});
+      assert.equal((await one('select status from proposals where id=$1',offer.id)).status,'expired');
+      // What account 1 reads after a refresh.
+      const seen = await rows("select want,status from app_listings where id=$1",theirs);
+      assert.deepEqual(seen, action === 'edit' ? [{want:'Vase',status:'active'}] : []);
+      await rows("update app_listings set status='withdrawn' where id=$1",mine);
+    });
+  }
 });
