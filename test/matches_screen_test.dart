@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,14 +28,17 @@ class _MatchStore implements Listings {
   Future<List<Listing>> load() async => pending?.future ?? rows;
 
   @override
-  Future<void> publish(String have, String want) => throw StateError('publish');
+  Future<void> publish(ListingDraft draft) => throw StateError('publish');
 
   @override
-  Future<void> edit(Listing row, String have, String want) =>
+  Future<void> edit(Listing row, ListingDraft draft) =>
       throw StateError('edit');
 
   @override
   Future<void> withdraw(Listing row) => throw StateError('withdraw');
+
+  @override
+  Future<String> uploadPhoto(Uint8List bytes) => throw StateError('upload');
 }
 
 void main() {

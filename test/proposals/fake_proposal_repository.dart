@@ -33,6 +33,7 @@ Proposal proposalOf(
   ProposalStatus status = ProposalStatus.pending,
   String? reason,
   String id = 'p1',
+  Set<String> received = const {},
 }) =>
     Proposal(
       id: id,
@@ -50,6 +51,9 @@ Proposal proposalOf(
             decision: accepted.contains(p.userId)
                 ? Decision.accepted
                 : Decision.pending,
+            details: p.details,
+            receivedAt:
+                received.contains(p.userId) ? DateTime(2026, 12, 29) : null,
           ),
       ],
     );
@@ -68,6 +72,24 @@ class FakeProposalRepository implements ProposalRepository {
     createCalls.add((listingIds, versions));
     return onCreate();
   }
+
+  /// The IDs used across these tests, so only contact tests see the prompt.
+  Map<String, TraderContact> savedContacts = {
+    for (final id in ['ahmed', 'mohamed', 'sara', 'A', 'B', 'C'])
+      id: TraderContact(name: 'Name of $id', phone: '01000000000'),
+  };
+  Future<Proposal> Function() onConfirmReceived =
+      () async => throw StateError('unexpected receipt');
+
+  @override
+  Future<Proposal> confirmReceived(String proposalId) => onConfirmReceived();
+
+  @override
+  Future<Map<String, TraderContact>> contacts() async => savedContacts;
+
+  @override
+  Future<void> saveContact(TraderContact contact) async =>
+      savedContacts = {...savedContacts, 'ahmed': contact};
 
   @override
   Future<List<Proposal>> list() => onList();

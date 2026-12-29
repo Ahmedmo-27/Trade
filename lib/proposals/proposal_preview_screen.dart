@@ -4,6 +4,7 @@ import 'proposal.dart';
 import 'proposal_detail_screen.dart';
 import 'proposal_repository.dart';
 import 'proposal_widgets.dart';
+import 'trader_contacts.dart';
 import 'transfer_list.dart';
 
 /// Shows a match before it is proposed. Open it from a match result (KAN-46).
@@ -37,6 +38,13 @@ class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
     });
     final Proposal proposal;
     try {
+      final ready =
+          await ensureContact(context, widget.repository, widget.currentUserId);
+      if (!mounted) return;
+      if (!ready) {
+        setState(() => _sending = false);
+        return;
+      }
       proposal = await widget.repository.create(
         [for (final p in widget.participants) p.listingId],
         [for (final p in widget.participants) p.listingVersion],

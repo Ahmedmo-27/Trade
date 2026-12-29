@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:trade/item_details.dart';
 import 'package:trade/listing.dart';
 import 'package:trade/listing_store.dart';
 import 'package:trade/login.dart';
@@ -10,6 +12,7 @@ import 'package:trade/main.dart';
 import 'package:trade/market_screen.dart';
 import 'package:trade/proposals/proposals_screen.dart';
 
+import 'listing_form_helper.dart';
 import 'proposals/fake_proposal_repository.dart';
 
 User account(String id) => User(
@@ -28,27 +31,37 @@ class MemoryListings implements Listings {
   final String userId;
 
   final rows = [
-    const Listing('l1', 'mohamed', 'Guitar', 'PlayStation', 1, 'active'),
+    const Listing('l1', 'mohamed', 'Yamaha F310 Guitar', 'Any gaming item', 1,
+        'active',
+        details: ItemDetails(category: 'Musical instruments'),
+        wantCategory: 'Gaming'),
   ];
 
   @override
   Future<List<Listing>> load() async => List.of(rows);
 
   @override
-  Future<void> publish(String have, String want) async {
-    rows.add(Listing('l2', userId, have, want, 3, 'active'));
+  Future<void> publish(ListingDraft draft) async {
+    rows.add(Listing('l2', userId, draft.have, draft.want, 3, 'active',
+        details: draft.details,
+        wantCategory: draft.wantCategory,
+        wantItem: draft.wantItem,
+        minCondition: draft.minCondition));
   }
 
   @override
-  Future<void> edit(Listing row, String have, String want) async {
+  Future<void> edit(Listing row, ListingDraft draft) async {
     rows[rows.indexOf(row)] =
-        Listing(row.id, row.owner, have, want, row.version + 1, row.status);
+        Listing(row.id, row.owner, draft.have, draft.want, row.version + 1, row.status);
   }
 
   @override
   Future<void> withdraw(Listing row) async {
     rows.remove(row);
   }
+
+  @override
+  Future<String> uploadPhoto(Uint8List bytes) async => 'photo';
 }
 
 void main() {
@@ -91,6 +104,7 @@ void main() {
                 store: store,
                 repository: repository,
                 showMatches: matching,
+                pick: pickOne,
               ),
             ProposalsScreen(currentUserId: user.id, repository: repository),
           ],
@@ -100,8 +114,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('New listing'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'PlayStation');
-    await tester.enterText(find.byType(TextFormField).last, 'Guitar');
+    await fillListing(tester,
+        have: 'PlayStation',
+        category: 'Gaming',
+        wantCategory: 'Musical instruments',
+        wantItem: 'Guitar');
     await tester.tap(find.text('Publish'));
     await tester.pumpAndSettle();
     expect(find.text('PlayStation for Guitar'), findsOneWidget);

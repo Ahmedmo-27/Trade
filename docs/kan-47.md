@@ -2,6 +2,8 @@
 
 [Jira criteria](https://miuegypt-team-io7wz2z6.atlassian.net/browse/KAN-47) · [Matcher](../lib/listing.dart#L66) · [Tests](../test/matching_test.dart) · [Transfer rules](kan-44.md)
 
+> **Updated 29 December.** Requests can now name a category, words from the brand or model, and a minimum condition. `_fits` in `lib/listing.dart` holds the rule, and `findTrades` also groups requests by category. A listing without a wanted category still compares its text exactly as described here. The line numbers and code tables below describe the earlier version.
+
 A transfer answers “Can Ahmed give this to Mohamed?” A swap must also answer “Who gives Ahmed what he asked for?” Follow each offer until it returns to the **same starting listing** in two or three steps.
 
 ## Trace the demo

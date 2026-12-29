@@ -1,0 +1,16 @@
+[
+  {"name": "old listings compare text", "giver": {"have": "Canon  Camera"}, "receiver": {"want": "canon camera"}, "fits": true},
+  {"name": "old request ignores partial names", "giver": {"have": "Canon Camera"}, "receiver": {"want": "Camera"}, "fits": false},
+  {"name": "old request accepts a detailed item", "giver": {"have": "Camera", "category": "Cameras", "condition": "good"}, "receiver": {"want": "Camera"}, "fits": true},
+  {"name": "any item in the category", "giver": {"have": "Canon EOS R50", "category": "Cameras", "condition": "good"}, "receiver": {"want": "Any camera", "want_category": "Cameras"}, "fits": true},
+  {"name": "different category", "giver": {"have": "Canon Printer", "category": "Computers", "condition": "new"}, "receiver": {"want": "Canon", "want_category": "Cameras", "want_item": "Canon"}, "fits": false},
+  {"name": "old item has no category", "giver": {"have": "Camera"}, "receiver": {"want": "Any camera", "want_category": "Cameras"}, "fits": false},
+  {"name": "every wanted word is present", "giver": {"have": "Canon EOS R50", "category": "Cameras", "condition": "good"}, "receiver": {"want": "canon r50", "want_category": "Cameras", "want_item": "canon  r50"}, "fits": true},
+  {"name": "a partial word is not a match", "giver": {"have": "Canon EOS R50", "category": "Cameras", "condition": "good"}, "receiver": {"want": "Canon R5", "want_category": "Cameras", "want_item": "Canon R5"}, "fits": false},
+  {"name": "condition above the minimum", "giver": {"have": "Canon", "category": "Cameras", "condition": "new"}, "receiver": {"want": "Any camera", "want_category": "Cameras", "want_min_condition": "like_new"}, "fits": true},
+  {"name": "condition at the minimum", "giver": {"have": "Canon", "category": "Cameras", "condition": "like_new"}, "receiver": {"want": "Any camera", "want_category": "Cameras", "want_min_condition": "like_new"}, "fits": true},
+  {"name": "condition below the minimum", "giver": {"have": "Canon", "category": "Cameras", "condition": "good"}, "receiver": {"want": "Any camera", "want_category": "Cameras", "want_min_condition": "like_new"}, "fits": false},
+  {"name": "unknown condition fails a minimum", "giver": {"have": "Canon", "category": "Cameras"}, "receiver": {"want": "Any camera", "want_category": "Cameras", "want_min_condition": "fair"}, "fits": false},
+  {"name": "good meets good", "giver": {"have": "Canon", "category": "Cameras", "condition": "good"}, "receiver": {"want": "Any camera", "want_category": "Cameras", "want_min_condition": "good"}, "fits": true},
+  {"name": "fair is below good", "giver": {"have": "Canon", "category": "Cameras", "condition": "fair"}, "receiver": {"want": "Any camera", "want_category": "Cameras", "want_min_condition": "good"}, "fits": false}
+]

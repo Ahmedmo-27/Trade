@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:trade/listing.dart';
 import 'package:trade/listing_store.dart';
 import 'package:trade/market_screen.dart';
 
+import 'listing_form_helper.dart';
 import 'proposals/fake_proposal_repository.dart';
 
 class FakeListings implements Listings {
@@ -21,15 +23,18 @@ class FakeListings implements Listings {
   Future<List<Listing>> load() => onLoad?.call() ?? Future.value(List.of(rows));
 
   @override
-  Future<void> publish(String have, String want) async {
-    rows.add(Listing('new', userId, have, want, 1, 'active'));
+  Future<void> publish(ListingDraft draft) async {
+    rows.add(Listing('new', userId, draft.have, draft.want, 1, 'active'));
   }
 
   @override
-  Future<void> edit(Listing row, String have, String want) async {}
+  Future<void> edit(Listing row, ListingDraft draft) async {}
 
   @override
   Future<void> withdraw(Listing row) async {}
+
+  @override
+  Future<String> uploadPhoto(Uint8List bytes) async => 'photo';
 }
 
 void main() {
@@ -44,6 +49,7 @@ void main() {
             store: store,
             repository: FakeProposalRepository(),
             showMatches: matches,
+            pick: pickOne,
           ),
         ),
       ));
@@ -76,36 +82,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('New listing'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'Laptop');
-    await tester.enterText(find.byType(TextFormField).last, 'Camera');
+    await fillListing(tester,
+        have: 'Laptop',
+        category: 'Computers',
+        wantCategory: 'Cameras',
+        wantItem: 'Camera');
     await tester.tap(find.text('Publish'));
     await tester.pumpAndSettle();
     expect(find.text('Listing published'), findsOneWidget);
     expect(find.text('Laptop for Camera'), findsOneWidget);
-  });
-
-  testWidgets('rejects blank and identical items', (tester) async {
-    final store = FakeListings();
-    await open(tester, store);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New listing'));
-    await tester.pumpAndSettle();
-    final have = find.byType(TextFormField).first;
-    final want = find.byType(TextFormField).last;
-
-    await tester.enterText(have, '   ');
-    await tester.enterText(want, '   ');
-    await tester.tap(find.text('Publish'));
-    await tester.pump();
-    expect(find.text('Enter your item'), findsOneWidget);
-    expect(find.text('Enter the item you want'), findsOneWidget);
-
-    await tester.enterText(have, 'Road  Bike');
-    await tester.enterText(want, ' road bike ');
-    await tester.tap(find.text('Publish'));
-    await tester.pump();
-    expect(find.text('Choose a different item'), findsOneWidget);
-    expect(store.rows, isEmpty);
   });
 
   testWidgets('a withdrawn match disappears after refresh', (tester) async {

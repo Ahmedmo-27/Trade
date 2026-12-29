@@ -167,7 +167,7 @@ class _ProposalCard extends StatelessWidget {
                             child: Text(
                               needsAnswer
                                   ? 'Pending: needs your answer'
-                                  : statusLabel(proposal.status),
+                                  : statusLabel(proposal),
                               style: theme.textTheme.labelLarge
                                   ?.copyWith(color: style.foreground),
                             ),

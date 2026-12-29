@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trade/item_details.dart';
 import 'package:trade/listing.dart';
 import 'package:trade/listing_store.dart';
 import 'package:trade/market_screen.dart';
 
+import 'listing_form_helper.dart';
 import 'proposals/fake_proposal_repository.dart';
 
 class FakeListings implements Listings {
@@ -11,7 +15,19 @@ class FakeListings implements Listings {
   final String userId = 'ahmed';
 
   final rows = [
-    const Listing('1', 'ahmed', 'PlayStation', 'Camera', 1, 'active'),
+    const Listing('1', 'ahmed', 'PlayStation', 'Camera', 1, 'active',
+        details: ItemDetails(
+            category: 'Gaming',
+            condition: ItemCondition.good,
+            description: 'One controller',
+            photos: ['photo'],
+            area: 'Maadi',
+            faults: 'Loose stick',
+            specs: {'Platform': 'PS5'},
+            included: ['Charger']),
+        wantCategory: 'Cameras',
+        wantItem: 'Camera',
+        minCondition: ItemCondition.likeNew),
     const Listing('2', 'sara', 'Camera', 'Laptop', 1, 'active'),
     const Listing('3', 'ahmed', 'Book', 'Pen', 2, 'committed'),
   ];
@@ -20,12 +36,12 @@ class FakeListings implements Listings {
   Future<List<Listing>> load() async => List.of(rows);
 
   @override
-  Future<void> publish(String have, String want) async {}
+  Future<void> publish(ListingDraft draft) async {}
 
   @override
-  Future<void> edit(Listing row, String have, String want) async {
+  Future<void> edit(Listing row, ListingDraft draft) async {
     rows[rows.indexOf(row)] =
-        Listing(row.id, row.owner, have, want, row.version + 1, row.status);
+        Listing(row.id, row.owner, draft.have, draft.want, row.version + 1, row.status);
   }
 
   @override
@@ -33,6 +49,9 @@ class FakeListings implements Listings {
     rows[rows.indexOf(row)] = Listing(
         row.id, row.owner, row.have, row.want, row.version + 1, 'withdrawn');
   }
+
+  @override
+  Future<String> uploadPhoto(Uint8List bytes) => throw StateError('upload');
 }
 
 void main() {
@@ -70,11 +89,27 @@ void main() {
     final store = await open(tester);
     await tester.tap(find.byTooltip('Edit'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'Xbox');
+    await openStep(tester, 'Item');
+    await tester.enterText(field('Brand and model'), 'Xbox');
+    await openStep(tester, 'Review');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(store.rows.first.version, 2);
     expect(find.text('Xbox for Camera'), findsOneWidget);
+  });
+
+  testWidgets('a card opens the full details', (tester) async {
+    await open(tester);
+    expect(find.textContaining('Gaming · Good · Maadi'), findsOneWidget);
+    await tester.tap(find.text('PlayStation for Camera'));
+    await tester.pumpAndSettle();
+    expect(find.text('One controller'), findsOneWidget);
+    expect(find.text('Faults: Loose stick'), findsOneWidget);
+    expect(find.text('PS5'), findsOneWidget);
+    expect(find.text('Charger'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera, Like new or better'), findsOneWidget);
   });
 
   testWidgets('withdrawal asks first, then hides the listing', (tester) async {

@@ -1,0 +1,9 @@
+{
+  "name": "trade-photos",
+  "account_id": "922eacaa3e7ae0e431b8e3eacae94d15",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": { "SUPABASE_URL": "https://enlmejhtpyaaofwfjauo.supabase.co" },
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "trade-listing-photos" }]
+}

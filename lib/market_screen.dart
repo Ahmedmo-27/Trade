@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'brand_widgets.dart';
+import 'item_details.dart';
 import 'listing.dart';
+import 'listing_detail_screen.dart';
+import 'listing_form_screen.dart';
 import 'listing_store.dart';
 import 'match_card.dart';
 import 'proposals/proposal.dart';
@@ -14,11 +17,13 @@ class MarketScreen extends StatefulWidget {
     required this.store,
     required this.repository,
     required this.showMatches,
+    this.pick = pickPhotos,
   });
 
   final Listings store;
   final ProposalRepository repository;
   final bool showMatches;
+  final PickPhotos pick;
 
   @override
   State<MarketScreen> createState() => _MarketScreenState();
@@ -56,36 +61,35 @@ class _MarketScreenState extends State<MarketScreen> {
     if (mounted) setState(() => busy = false);
   }
 
-  Future<void> create() async {
-    final saved = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => ListingDialog(onSave: widget.store.publish),
-    );
+  /// Opens the form for a new listing, or to edit [row].
+  Future<void> openForm([Listing? row]) async {
+    final saved = await Navigator.of(context).push(MaterialPageRoute<bool>(
+      builder: (_) => ListingFormScreen(
+        listing: row,
+        onSave: (draft) => row == null
+            ? widget.store.publish(draft)
+            : widget.store.edit(row, draft),
+        onUpload: widget.store.uploadPhoto,
+        pick: widget.pick,
+      ),
+    ));
     if (!mounted) return;
     if (saved == true) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Listing published')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(row == null ? 'Listing published' : 'Listing updated')));
     }
     // Also after Cancel: a save that timed out may still have reached the server.
     await refresh();
   }
 
-  Future<void> edit(Listing row) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => ListingDialog(
-        listing: row,
-        onSave: (have, want) => widget.store.edit(row, have, want),
+  void openDetails(Listing row) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ListingDetailScreen(
+        item: row.have,
+        details: row.details,
+        wants: row.wantSummary,
       ),
-    );
-    if (!mounted) return;
-    if (saved == true) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Listing updated')));
-    }
-    await refresh();
+    ));
   }
 
   Future<void> confirmWithdraw(Listing row) async {
@@ -151,7 +155,7 @@ class _MarketScreenState extends State<MarketScreen> {
         mineOnly ? row.owner == me : row.status == 'active');
     return [
       FilledButton.icon(
-        onPressed: create,
+        onPressed: openForm,
         icon: const Icon(Icons.add),
         label: const Text('New listing'),
       ),
@@ -168,8 +172,22 @@ class _MarketScreenState extends State<MarketScreen> {
       for (final row in visible)
         Card(
           child: ListTile(
+            onTap: () => openDetails(row),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox.square(
+                dimension: 56,
+                child: ItemPhoto(
+                  photo: row.details.photos.firstOrNull,
+                  category: row.details.category,
+                ),
+              ),
+            ),
             title: Text('${row.have} for ${row.want}'),
-            subtitle: Text(row.owner == me ? 'Your listing · ${row.status}' : 'Available'),
+            subtitle: Text([
+              if (row.details.summary.isNotEmpty) row.details.summary,
+              row.owner == me ? 'Your listing · ${row.status}' : 'Available',
+            ].join('\n')),
             trailing: row.owner == me && row.status == 'active'
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
@@ -177,7 +195,7 @@ class _MarketScreenState extends State<MarketScreen> {
                       IconButton(
                         tooltip: 'Edit',
                         icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => edit(row),
+                        onPressed: () => openForm(row),
                       ),
                       IconButton(
                         tooltip: 'Withdraw',
@@ -223,98 +241,5 @@ class _MarketScreenState extends State<MarketScreen> {
             ),
           );
         },
-      );
-}
-
-class ListingDialog extends StatefulWidget {
-  const ListingDialog({super.key, required this.onSave, this.listing});
-
-  /// The listing being edited, or null for a new one.
-  final Listing? listing;
-
-  final Future<void> Function(String have, String want) onSave;
-
-  @override
-  State<ListingDialog> createState() => _ListingDialogState();
-}
-
-class _ListingDialogState extends State<ListingDialog> {
-  final form = GlobalKey<FormState>();
-  late String have = widget.listing?.have ?? '';
-  late String want = widget.listing?.want ?? '';
-  bool saving = false;
-  String? error;
-
-  Future<void> submit() async {
-    // The flag is set before any await, so a second tap does nothing.
-    if (saving || !form.currentState!.validate()) return;
-    setState(() {
-      saving = true;
-      error = null;
-    });
-    try {
-      await widget.onSave(have, want);
-      if (mounted) Navigator.pop(context, true);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        saving = false;
-        error = 'Could not confirm the save. Check your connection, '
-            'and My listings, before trying again.';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: !saving,
-        child: AlertDialog(
-          title: Text(widget.listing == null ? 'New listing' : 'Edit listing'),
-          scrollable: true,
-          content: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  enabled: !saving,
-                  decoration: const InputDecoration(labelText: 'I have'),
-                  maxLength: 80,
-                  initialValue: widget.listing?.have,
-                  onChanged: (value) => have = value.trim(),
-                  validator: (_) => have.isEmpty ? 'Enter your item' : null,
-                ),
-                TextFormField(
-                  enabled: !saving,
-                  decoration: const InputDecoration(labelText: 'I want'),
-                  maxLength: 80,
-                  initialValue: widget.listing?.want,
-                  onChanged: (value) => want = value.trim(),
-                  validator: (_) {
-                    if (want.isEmpty) return 'Enter the item you want';
-                    return itemKey(have) == itemKey(want) ? 'Choose a different item' : null;
-                  },
-                ),
-                if (error case final message?)
-                  Text(
-                    message,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: saving ? null : submit,
-              child: Text(
-                saving ? 'Saving...' : (widget.listing == null ? 'Publish' : 'Save'),
-              ),
-            ),
-          ],
-        ),
       );
 }
