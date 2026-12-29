@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "595586049139",
+    "project_id": "trade-app-48614",
+    "storage_bucket": "trade-app-48614.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:595586049139:android:96bb0b669ccaa99f417606",
+        "android_client_info": {
+          "package_name": "com.example.trade"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAkwmVFXtwa8o4u5oqHwPJ2UiPy0dfNouQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

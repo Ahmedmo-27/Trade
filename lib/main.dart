@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -6,6 +8,7 @@ import 'brand_widgets.dart';
 import 'listing_store.dart';
 import 'login.dart';
 import 'market_screen.dart';
+import 'notifications.dart';
 import 'proposals/proposals_screen.dart';
 import 'proposals/supabase_proposal_repository.dart';
 import 'theme.dart';
@@ -28,6 +31,8 @@ Future<void> main() async {
   );
 
   final client = Supabase.instance.client;
+  // Not awaited: the app must not wait for the permission dialog.
+  unawaited(startNotifications(client));
   runApp(
     AccountGate(
       initialUser: client.auth.currentUser,
@@ -70,7 +75,10 @@ Widget buildSignedInApp(User user) {
 
   return TradeApp(
     email: user.email,
-    onLogout: () => client.auth.signOut(scope: SignOutScope.local),
+    onLogout: () async {
+      await stopNotifications(client);
+      await client.auth.signOut(scope: SignOutScope.local);
+    },
     pages: [
       MarketScreen(
         key: const ValueKey('listings'),
@@ -172,6 +180,7 @@ class ThemedApp extends ConsumerWidget {
     final mode = ref.watch(themeProvider);
     return MaterialApp(
       title: 'Trade',
+      scaffoldMessengerKey: messengerKey,
       debugShowCheckedModeBanner: false,
       theme: tradeTheme(Brightness.light),
       darkTheme: tradeTheme(Brightness.dark),
