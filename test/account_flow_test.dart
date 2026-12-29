@@ -40,6 +40,12 @@ class MemoryListings implements Listings {
   }
 
   @override
+  Future<void> edit(Listing row, String have, String want) async {
+    rows[rows.indexOf(row)] =
+        Listing(row.id, row.owner, have, want, row.version + 1, row.status);
+  }
+
+  @override
   Future<void> withdraw(Listing row) async {
     rows.remove(row);
   }
