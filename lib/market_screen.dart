@@ -32,19 +32,26 @@ class MarketScreen extends ConsumerStatefulWidget {
 }
 
 class _MarketScreenState extends ConsumerState<MarketScreen> {
-  late Future<List<Listing>> data = widget.store.load();
   bool busy = false;
   bool mineOnly = false;
 
-  Future<void> refresh() async {
-    final next = widget.store.load();
-    setState(() {
-      data = next;
+  @override
+  void initState() {
+    super.initState();
+    // Switching tabs shows the shared listings at once, then updates them.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !ref.read(listingsProvider(widget.store)).isLoading) {
+        refresh();
+      }
     });
+  }
+
+  Future<void> refresh() async {
     try {
-      await data;
+      ref.invalidate(listingsProvider(widget.store));
+      await ref.read(listingsProvider(widget.store).future);
     } catch (_) {
-      // The FutureBuilder displays a retry button.
+      // build shows a retry button.
     }
   }
 
@@ -217,7 +224,12 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
         onOpen: openForm,
         onDelete: confirmDeleteDraft,
       ),
-      if (visible.isEmpty) const Center(child: Text('No listings yet.')),
+      if (visible.isEmpty)
+        const EmptyState(
+          icon: Icons.inventory_2_outlined,
+          title: 'No listings yet',
+          message: 'Tap New listing to offer something you own.',
+        ),
       for (final row in visible)
         Card(
           child: ListTile(
@@ -260,35 +272,40 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<Listing>>(
-        future: data,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(child: OutlinedButton(
-              onPressed: refresh,
-              child: const Text('Could not load listings. Retry'),
-            ));
-          }
-          final rows = snapshot.requireData;
-          return AbsorbPointer(
-            absorbing: busy,
-            child: RefreshIndicator(
-              onRefresh: refresh,
-              child: widget.showMatches
-                  ? matches(rows)
-                  : ListView(
-                      padding: const EdgeInsets.all(16),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: [
-                        if (busy) const LinearProgressIndicator(),
-                        ...listings(rows),
-                      ],
-                    ),
-            ),
-          );
-        },
+  Widget build(BuildContext context) {
+    final data = ref.watch(listingsProvider(widget.store));
+    // A refresh keeps the loaded rows on screen, but a retry shows progress.
+    if (data.isLoading && (data.hasError || !data.hasValue)) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (data.hasError) {
+      return EmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Could not load listings',
+        message: 'Check your connection and try again.',
+        action: FilledButton.icon(
+          onPressed: refresh,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Try again'),
+        ),
       );
+    }
+    final rows = data.requireValue;
+    return AbsorbPointer(
+      absorbing: busy,
+      child: RefreshIndicator(
+        onRefresh: refresh,
+        child: widget.showMatches
+            ? matches(rows)
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  if (busy) const LinearProgressIndicator(),
+                  ...listings(rows),
+                ],
+              ),
+      ),
+    );
+  }
 }

@@ -4,9 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 import 'package:trade/listing.dart';
 import 'package:trade/listing_store.dart';
 import 'package:trade/market_screen.dart';
+import 'package:trade/proposals/proposal_repository.dart';
+import 'package:trade/proposals/supabase_proposal_repository.dart';
 
 import 'listing_form_helper.dart';
 import 'proposals/fake_proposal_repository.dart';
@@ -64,7 +67,7 @@ void main() {
 
     load.complete([]);
     await tester.pumpAndSettle();
-    expect(find.text('No listings yet.'), findsOneWidget);
+    expect(find.text('No listings yet'), findsOneWidget);
   });
 
   testWidgets('shows a load error and recovers on retry', (tester) async {
@@ -72,12 +75,50 @@ void main() {
       ..onLoad = () => Future.error(Exception('offline'));
     await open(tester, store);
     await tester.pumpAndSettle();
-    expect(find.text('Could not load listings. Retry'), findsOneWidget);
+    expect(find.text('Could not load listings'), findsOneWidget);
 
     store.onLoad = null;
-    await tester.tap(find.text('Could not load listings. Retry'));
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
-    expect(find.text('No listings yet.'), findsOneWidget);
+    expect(find.text('No listings yet'), findsOneWidget);
+  });
+
+  test('a session refresh keeps the loaded listings', () async {
+    // Never connects: only equality is checked.
+    final client = SupabaseClient('http://localhost', 'key');
+    addTearDown(client.dispose);
+    expect(listingsProvider(ListingStore(client, 'ahmed')),
+        listingsProvider(ListingStore(client, 'ahmed')));
+    expect(listingsProvider(ListingStore(client, 'ahmed')),
+        isNot(listingsProvider(ListingStore(client, 'sara'))));
+    expect(proposalsProvider(SupabaseProposalRepository(client)),
+        proposalsProvider(SupabaseProposalRepository(client)));
+  });
+
+  testWidgets('switching tabs shows the shared rows, then new ones',
+      (tester) async {
+    final store = FakeListings()
+      ..rows = [const Listing('1', 'ahmed', 'PlayStation', 'Camera', 1, 'active')];
+    Widget tab(bool matches) => ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: MarketScreen(
+                key: ValueKey(matches),
+                store: store,
+                repository: FakeProposalRepository(),
+                showMatches: matches,
+              ),
+            ),
+          ),
+        );
+    await tester.pumpWidget(tab(false));
+    await tester.pumpAndSettle();
+    store.rows
+        .add(const Listing('2', 'sara', 'Camera', 'PlayStation', 1, 'active'));
+    await tester.pumpWidget(tab(true));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Direct exchange'), findsOneWidget);
   });
 
   testWidgets('a successful save appears in the list', (tester) async {

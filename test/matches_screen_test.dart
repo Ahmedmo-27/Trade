@@ -148,7 +148,7 @@ void main() {
     store.pending!.completeError(Exception('Offline'));
     await tester.pumpAndSettle();
     store.pending = null;
-    await tester.tap(find.text('Could not load listings. Retry'));
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Direct exchange'), findsOneWidget);
   });

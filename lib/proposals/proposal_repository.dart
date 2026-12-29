@@ -1,4 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'proposal.dart';
+
+/// The signed-in user's proposals. The screen has its own Try again button,
+/// so Riverpod must not retry as well.
+final proposalsProvider =
+    FutureProvider.autoDispose.family<List<Proposal>, ProposalRepository>(
+  (ref, repository) => repository.list(),
+  retry: (_, __) => null,
+);
 
 abstract interface class ProposalRepository {
   /// Both lists are in trade order. Repeating a pending trade returns it.

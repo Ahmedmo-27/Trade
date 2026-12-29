@@ -76,7 +76,10 @@ void main() {
     await tester.tap(find.text('Create a Trade account'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'aly@example.com');
-    await tester.enterText(find.byType(TextFormField).last, 'sample-password');
+    for (final label in ['Password', 'Confirm password']) {
+      await tester.enterText(
+          find.widgetWithText(TextFormField, label), 'sample-password');
+    }
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Check your email'), findsOneWidget);

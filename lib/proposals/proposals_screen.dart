@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'proposal.dart';
 import 'proposal_detail_screen.dart';
@@ -6,7 +7,7 @@ import 'proposal_repository.dart';
 import 'proposal_widgets.dart';
 
 /// Sent and received proposals. The app shell provides the Scaffold.
-class ProposalsScreen extends StatefulWidget {
+class ProposalsScreen extends ConsumerStatefulWidget {
   const ProposalsScreen({
     super.key,
     required this.currentUserId,
@@ -17,36 +18,17 @@ class ProposalsScreen extends StatefulWidget {
   final ProposalRepository repository;
 
   @override
-  State<ProposalsScreen> createState() => _ProposalsScreenState();
+  ConsumerState<ProposalsScreen> createState() => _ProposalsScreenState();
 }
 
-class _ProposalsScreenState extends State<ProposalsScreen> {
-  List<Proposal>? _proposals;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
+class _ProposalsScreenState extends ConsumerState<ProposalsScreen> {
   Future<void> _load() async {
     try {
-      final proposals = await widget.repository.list();
-      if (!mounted) return;
-      setState(() {
-        _proposals = proposals;
-        _error = null;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = proposalErrorMessage(error));
+      ref.invalidate(proposalsProvider(widget.repository));
+      await ref.read(proposalsProvider(widget.repository).future);
+    } catch (_) {
+      // build shows the error.
     }
-  }
-
-  void _retry() {
-    setState(() => _error = null);
-    _load();
   }
 
   Future<void> _open(Proposal proposal) async {
@@ -64,8 +46,10 @@ class _ProposalsScreenState extends State<ProposalsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final proposals = _proposals;
-    if (proposals == null && _error == null) {
+    final inbox = ref.watch(proposalsProvider(widget.repository));
+    // After a failed refresh this is still the last list that loaded.
+    final proposals = inbox.value;
+    if (proposals == null && inbox.isLoading) {
       return const Center(
         child: CircularProgressIndicator(semanticsLabel: 'Loading proposals'),
       );
@@ -77,9 +61,9 @@ class _ProposalsScreenState extends State<ProposalsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          if (_error case final error?) ...[
-            ErrorNotice(error),
-            TextButton(onPressed: _retry, child: const Text('Try again')),
+          if (inbox.error case final error? when !inbox.isLoading) ...[
+            ErrorNotice(proposalErrorMessage(error)),
+            TextButton(onPressed: _load, child: const Text('Try again')),
           ],
           if (proposals != null) ...[
             ..._section('Received', 'No proposals received yet.',

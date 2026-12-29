@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,12 +19,28 @@ abstract interface class Listings {
   Future<String> uploadPhoto(Uint8List bytes);
 }
 
+/// The listings from one store, shared by the Listings and Matches tabs.
+/// The screen has its own Retry button, so Riverpod must not retry as well.
+final listingsProvider =
+    FutureProvider.autoDispose.family<List<Listing>, Listings>(
+  (ref, store) => store.load(),
+  retry: (_, __) => null,
+);
+
 class ListingStore implements Listings {
   ListingStore(this.client, this.userId);
 
   final SupabaseClient client;
   @override
   final String userId;
+
+  // A session refresh builds a new store, which must not reload the listings.
+  @override
+  bool operator ==(Object other) =>
+      other is ListingStore && other.client == client && other.userId == userId;
+
+  @override
+  int get hashCode => Object.hash(client, userId);
 
   void _checkSession() {
     if (client.auth.currentUser?.id != userId) {

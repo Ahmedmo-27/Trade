@@ -16,6 +16,14 @@ class SupabaseProposalRepository implements ProposalRepository {
 
   final SupabaseClient _supabase;
 
+  // A session refresh builds a new repository, which must not reload the inbox.
+  @override
+  bool operator ==(Object other) =>
+      other is SupabaseProposalRepository && other._supabase == _supabase;
+
+  @override
+  int get hashCode => _supabase.hashCode;
+
   @override
   Future<Proposal> create(List<String> listingIds, List<int> versions) =>
       _write('create_proposal', '/proposals', {
