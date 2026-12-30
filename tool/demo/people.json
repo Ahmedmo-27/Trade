@@ -1,0 +1,14 @@
+[
+  {"name": "Ahmed Mostafa", "area": "Nasr City", "places": ["Zamalek", "Heliopolis"]},
+  {"name": "Abdelrahman Mohamed", "area": "Maadi", "places": ["Nasr City", "New Cairo"]},
+  {"name": "Michael Hisham", "area": "Heliopolis", "places": ["Nasr City", "Zamalek"]},
+  {"name": "Ali Mohamed", "area": "New Cairo", "places": ["Mohandessin", "Maadi"]},
+  {"name": "Sara Adel", "area": "Zamalek", "places": ["Dokki", "Nasr City"]},
+  {"name": "Nour Khaled", "area": "Dokki", "places": ["Zamalek", "Haram"]},
+  {"name": "Youssef Tarek", "area": "Sheikh Zayed", "places": ["6th of October", "Mohandessin"]},
+  {"name": "Mariam Samir", "area": "Mohandessin", "places": ["Dokki", "Sheikh Zayed"]},
+  {"name": "Karim Nabil", "area": "6th of October", "places": ["Sheikh Zayed", "Dokki"]},
+  {"name": "Salma Ashraf", "area": "Haram", "places": ["Dokki", "6th of October"]},
+  {"name": "Omar Hany", "area": "Alexandria", "places": ["Zamalek", "Mohandessin"]},
+  {"name": "Laila Fathy", "area": "Mansoura", "places": ["Nasr City", "Heliopolis"]}
+]

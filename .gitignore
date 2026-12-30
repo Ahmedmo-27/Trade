@@ -10,3 +10,4 @@ node_modules/
 !.env.example
 android/local.properties
 /client.json
+/tool/demo/accounts.json
