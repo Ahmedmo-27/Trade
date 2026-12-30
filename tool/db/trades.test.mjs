@@ -14,7 +14,7 @@ test('Trade migrations and account boundaries', async t => {
     create role authenticated;
     create role anon;
     create schema auth;
-    create table auth.users(id uuid primary key);
+    create table auth.users(id uuid primary key, raw_user_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable as $$
       select current_setting('request.jwt.claim.sub', true)::uuid
     $$;
@@ -401,6 +401,43 @@ test('Trade migrations and account boundaries', async t => {
     await login(1);
     assert.equal((await one('select status from app_listings where id=$1',theirs)).status,'withdrawn');
     assert.equal((await one('select status from proposals where id=$1',offer.id)).status,'expired');
+  });
+  await t.test('a profile shows the name, own photo and reporters, never the phone', async () => {
+    const photo = `${users[1]}/${randomUUID()}`;
+    const setUser = async data => {
+      await db.exec('reset role');
+      await rows('update auth.users set raw_user_meta_data=$1 where id=$2', data, users[1]);
+      await db.exec('set role authenticated');
+    };
+    const profile = async () => (await one('select trader_profile($1) as p',users[1])).p;
+    const kayak = await publish(1,'Kayak','Anvil');
+    const canoe = await publish(1,'Canoe','Anvil');
+    await login(2);
+    const before = (await profile()).reports;
+    assert.equal(before,1);
+    for (const id of [kayak,canoe]) {
+      await rows("select report_trader($1,'Scam or fraud','',$2)",users[1],id);
+    }
+    assert.equal((await profile()).reports,1);
+    await login(0);
+    await rows("select report_trader($1,'Scam or fraud','',$2)",users[1],kayak);
+    await setUser({first_name:' Sara ',last_name:'Ali',avatar_url:`https://old.example/photos/${photo}`});
+    await login(3);
+    assert.deepEqual(await profile(),{id:users[1],name:'Sara  Ali',photo,reports:2});
+    for (const avatar_url of ['https://evil.example/a.png',`https://x.example/${users[2]}/${randomUUID()}`]) {
+      await setUser({avatar_url});
+      assert.deepEqual(await profile(),{id:users[1],name:null,photo:null,reports:2});
+    }
+    assert.equal((await one('select trader_profile($1) as p',randomUUID())).p,null);
+    await login(1);
+    await rows("insert into trader_contacts(name,phone) values ('Sara Contact','01012345678')");
+    await login(3);
+    assert.deepEqual(await profile(),{id:users[1],name:'Sara Contact',photo:null,reports:2});
+    await db.exec('set role anon');
+    await assert.rejects(profile(),{code:'42501'});
+    await db.exec('reset role');
+    await rows('delete from trader_contacts where user_id=$1',users[1]);
+    await db.exec('set role authenticated');
   });
   await t.test('every demo listing is valid', async () => {
     const demo = JSON.parse(readFileSync(new URL('../demo/listings.json', import.meta.url)));
