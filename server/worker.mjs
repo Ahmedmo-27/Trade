@@ -2,7 +2,8 @@
 import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 import { createApp } from './app.mjs';
+import { pushFromEnv } from './push.mjs';
 
 export default httpServerHandler(
-  createApp(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY).listen(3000),
+  createApp(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, { push: pushFromEnv(env) }).listen(3000),
 );

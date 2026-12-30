@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:trade/api.dart';
 import 'package:trade/item_details.dart';
 import 'package:trade/listing.dart';
 import 'package:trade/listing_store.dart';
@@ -15,14 +15,7 @@ import 'package:trade/proposals/proposals_screen.dart';
 import 'listing_form_helper.dart';
 import 'proposals/fake_proposal_repository.dart';
 
-User account(String id) => User(
-      id: id,
-      email: '$id@example.com',
-      appMetadata: const {},
-      userMetadata: null,
-      aud: 'authenticated',
-      createdAt: '2026-12-23T10:00:00Z',
-    );
+AppUser account(String id) => AppUser(id: id, email: '$id@example.com');
 
 class MemoryListings implements Listings {
   MemoryListings(this.userId);
@@ -100,7 +93,7 @@ void main() {
   });
 
   testWidgets('publish, match, propose, expire session and switch users', (tester) async {
-    final sessions = StreamController<User?>();
+    final sessions = StreamController<AppUser?>();
     addTearDown(sessions.close);
     final repository = FakeProposalRepository();
     final stores = <String, MemoryListings>{};

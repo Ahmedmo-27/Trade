@@ -1,7 +1,7 @@
 # Trade offer notifications
 
 When someone sends a swap offer that includes your item, your phone gets a notification.
-Flow: offer saved in Supabase -> database webhook -> `notify-proposal` function -> Firebase -> phone.
+Flow: offer saved in Supabase -> database webhook -> Node server (`/notifications`) -> Firebase -> phone.
 
 ## 1. Add the packages
     flutter pub add firebase_core firebase_messaging
@@ -17,35 +17,26 @@ Flow: offer saved in Supabase -> database webhook -> `notify-proposal` function 
 ## 3. Database
 In the Supabase SQL Editor run `supabase/migrations/20261229000000_device_tokens.sql` once.
 
-## 4. Function secrets (Supabase dashboard > Edge Functions > Secrets)
+## 4. Server settings
+Set these where the Node server runs, or in `server/.env`. With any of them missing, the server starts with
+notifications off.
+- `SUPABASE_SECRET_KEY`: Supabase > Project settings > API keys. It finds the other traders' phones.
 - `FIREBASE_SERVICE_ACCOUNT`: the whole JSON from Firebase > Project settings > Service accounts > Generate new private key.
-- `WEBHOOK_SECRET`: the value of `notify_proposal_webhook_secret` in Supabase > Integrations > Vault (created in step 6).
+- `WEBHOOK_SECRET`: the value of `notify_proposal_webhook_secret` in Supabase > Integrations > Vault (created in step 5).
 
-Never commit or share the private key file.
+Never commit or share these.
 
-## 5. Deploy the function
-    npx supabase@3 login
-    npx supabase@3 link --project-ref YOUR_PROJECT_REF
-    npx supabase@3 functions deploy notify-proposal --no-verify-jwt
+## 5. Webhook
+The server must be online first, because Supabase cannot reach a laptop. Put its address in
+`supabase/webhook.sql`, then run the file once in the SQL Editor. It creates the secret and the triggers that call
+the server for each new offer, chat message and request for cash.
 
-## 6. Webhook
-In the SQL Editor run `supabase/webhook.sql` once. It creates the secret and a trigger that calls
-`notify-proposal` for each new pending row in `app_proposal_participants`.
+Where the file has already run with an older address, run only its `create or replace function` statement.
 
-## 7. Chat messages
-Run `supabase/migrations/20261231000000_community.sql`, then deploy the function again (step 5).
-If `supabase/webhook.sql` has already run in this project, run only its statement
-`create trigger notify_message`. Running the whole file again fails, because the secret exists.
-
-## 8. Requests for cash
-Run `supabase/migrations/20261231120000_trade_cash.sql`, then deploy the function again (step 5).
-If `supabase/webhook.sql` has already run in this project, run only its last statement,
-`create trigger notify_cash_request`.
-
-## 9. Try it
+## 6. Try it
 Needs an Android phone, or an emulator with Google Play. Sign in as user B on it and allow
 notifications, then close the app. As user A on another device, send an offer that includes B's item.
 
 ## Tests
-    node --test supabase/functions/notify-proposal/handler.test.mjs
+    node --test server/push.test.mjs
     cd tool/db && npm ci && node --test device_tokens.test.mjs trades.test.mjs

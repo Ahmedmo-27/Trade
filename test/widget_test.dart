@@ -44,14 +44,14 @@ void main() {
   });
 
   // Tests run without --dart-define, so the settings are missing here.
-  testWidgets('explains missing Supabase settings instead of hanging', (tester) async {
+  testWidgets('explains a missing server address instead of hanging', (tester) async {
     // runApp's warm-up frame breaks the icon animation under the fake clock.
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await app.main();
     await tester.pumpAndSettle();
-    expect(find.text('Supabase settings are missing'), findsOneWidget);
+    expect(find.text('The server address is missing'), findsOneWidget);
     expect(find.textContaining('--dart-define-from-file=client.json'), findsOneWidget);
   });
 }

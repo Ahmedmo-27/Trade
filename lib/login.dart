@@ -1,38 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show LengthLimitingTextInputFormatter;
-import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'api.dart';
 import 'brand_widgets.dart';
+import 'proposals/api_proposal_repository.dart';
 import 'proposals/proposal.dart';
 import 'proposals/proposal_widgets.dart';
-import 'proposals/supabase_proposal_repository.dart';
 import 'proposals/trader_contacts.dart';
 
 /// What a new account must give, so traders can arrange a swap on WhatsApp.
 typedef NewTrader = ({String firstName, String lastName, String mobile});
 
+/// The app's one connection to the server. [main] restores its session.
+final api = Api(serverUrl);
+
 /// Registers if [trader] is given, otherwise signs in. A successful
 /// registration may still require an email confirmation.
-Future<bool> authenticateWithSupabase(
+Future<bool> authenticateWithServer(
   String email,
   String password,
   NewTrader? trader,
 ) async {
-  final client = Supabase.instance.client;
   if (trader == null) {
-    final result = await client.auth
-        .signInWithPassword(email: email, password: password);
-    return result.session != null;
+    await api.signIn(email, password);
+    return true;
   }
-  final result = await client.auth.signUp(email: email, password: password, data: {
+  if (!await api.signUp(email, password, {
     'first_name': trader.firstName,
     'last_name': trader.lastName,
     'contact_mobile': trader.mobile,
-  });
-  if (result.session == null) return false;
+  })) {
+    return false;
+  }
   try {
-    await SupabaseProposalRepository(client).saveContact(TraderContact(
+    await ApiProposalRepository(api).saveContact(TraderContact(
         name: '${trader.firstName} ${trader.lastName}', phone: trader.mobile));
   } catch (_) {
     // The account exists, so this is not a failed sign up. The app asks for
@@ -49,24 +51,23 @@ Future<bool> changeLogin(
   String? email,
   String? password,
 }) async {
-  final auth = Supabase.instance.client.auth;
   // An email confirmed in the browser is not in the saved session yet.
-  final user = (await auth.getUser()).user!;
+  final user = await api.reloadUser();
   try {
-    await auth.signInWithPassword(
-        email: user.email, password: currentPassword);
-  } on AuthException catch (exception) {
+    await api.signIn(user.email!, currentPassword);
+  } on ApiException catch (exception) {
     if (exception.code != 'invalid_credentials') rethrow;
-    throw const AuthException('Your current password is wrong');
+    throw const ApiException('Your current password is wrong');
   }
-  final result = await auth.updateUser(UserAttributes(
-    email: email,
-    password: password,
-    // Some Supabase projects require this for a new password.
-    currentPassword: password == null ? null : currentPassword,
-  ));
-  return email == null ||
-      result.user?.email?.toLowerCase() == email.toLowerCase();
+  final changed = await api.updateUser({
+    if (email != null) 'email': email,
+    if (password != null) ...{
+      'password': password,
+      // Some Supabase projects require this for a new password.
+      'current_password': currentPassword,
+    },
+  });
+  return email == null || changed.email?.toLowerCase() == email.toLowerCase();
 }
 
 String? validateEmail(String? value) {
@@ -154,7 +155,7 @@ class _LoginState extends State<Login> {
       error = null;
     });
     try {
-      final authenticate = widget.authenticate ?? authenticateWithSupabase;
+      final authenticate = widget.authenticate ?? authenticateWithServer;
       final signedIn = await authenticate(
         email.text.trim(),
         password.text,
@@ -166,7 +167,7 @@ class _LoginState extends State<Login> {
       if (register && !signedIn) {
         Navigator.pop(context, email.text.trim());
       }
-    } on AuthException catch (exception) {
+    } on ApiException catch (exception) {
       error = exception.message;
     } catch (_) {
       error = 'Unable to connect. Please try again.';

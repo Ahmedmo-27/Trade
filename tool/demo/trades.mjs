@@ -1,29 +1,12 @@
 // Prepares three trades that only need Ahmed Mostafa's last tap. See the README.
 // Run it again after a rehearsal: a trade Ahmed has finished is prepared again, a waiting one is kept.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { api, listings, signIn as login } from './api.mjs';
 import { hiddenPrompt } from './ask.mjs';
 
 const readJson = name => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
-const client = readJson('../../client.json');
 const accounts = readJson('accounts.json');
 const presenter = 'Ahmed Mostafa';
-
-async function call(path, body, session) {
-  const response = await fetch(client.SUPABASE_URL + path, {
-    method: body ? 'POST' : 'GET',
-    signal: AbortSignal.timeout(20_000),
-    headers: {
-      apikey: client.SUPABASE_PUBLISHABLE_KEY,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-      ...(session && { Authorization: `Bearer ${session.access_token}` }),
-    },
-    body: body && JSON.stringify(body),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`${path.split('?')[0]}: ${response.status} ${text}`);
-  return text ? JSON.parse(text) : null;
-}
 
 const item = (owner, have, category, want, want_category, area, destination, description) =>
   ({ owner, listing: { have, category, want, want_category, area, destination, description, condition: 'like_new' } });
@@ -74,12 +57,12 @@ const trades = [
 ];
 
 const names = [...new Set(trades.flatMap(trade => trade.items.map(row => row.owner)))];
-const signIn = name => call('/auth/v1/token?grant_type=password', accounts[name]);
+const signIn = name => login(accounts[name]);
 const sessions = Object.fromEntries(await Promise.all(names.map(async name => {
   try {
     return [name, await signIn(name)];
   } catch (error) {
-    if (!error.message.includes('invalid_credentials')) throw error;
+    if (error.code !== 'invalid_credentials') throw error;
     return [name, null];
   }
 })));
@@ -94,35 +77,35 @@ if (changed.length) {
   }
   close();
 }
-const rpc = (name, body, owner) => call(`/rest/v1/rpc/${name}`, body, sessions[owner]);
-const mine = owner => `eq.${sessions[owner].user.id}`;
+const as = (owner, method, path, body) => api(method, path, body, sessions[owner].access_token);
+const idOf = owner => sessions[owner].user.id;
 
-const inbox = await call('/rest/v1/app_proposal_participants'
-  + `?select=item,decision,received_at,proposals(status)&user_id=${mine(presenter)}`, null, sessions[presenter]);
+const inbox = (await as(presenter, 'GET', '/proposals')).map(({ status, participants }) =>
+  ({ status, ...participants.find(row => row.user_id === idOf(presenter)) }));
 
 for (const { title, items, messages, done } of trades) {
   const waiting = inbox.some(row => row.item === items[0].listing.have && (done
-    ? row.proposals.status === 'agreed' && !row.received_at
-    : row.proposals.status === 'pending' && row.decision === 'pending'));
+    ? row.status === 'agreed' && !row.received_at
+    : row.status === 'pending' && row.decision === 'pending'));
   if (waiting) {
     console.log(`Already waiting: ${title}`);
     continue;
   }
   const rows = [];
   for (const { owner, listing } of items) {
-    const [active] = await call('/rest/v1/app_listings?select=id,version&status=eq.active'
-      + `&owner_id=${mine(owner)}&have=eq.${encodeURIComponent(listing.have)}`, null, sessions[owner]);
-    rows.push(active ?? (await call('/rest/v1/app_listings', listing, sessions[owner]))[0]);
+    const active = (await listings(sessions[owner].access_token)).find(row =>
+      row.owner_id === idOf(owner) && row.status === 'active' && row.have === listing.have);
+    rows.push(active ?? await as(owner, 'POST', '/listings', listing));
   }
   // The last person sends it, so the presenter finds it under Received.
   const others = items.slice(1).map(row => row.owner);
-  const proposal = await rpc('create_proposal',
-    { listing_ids: rows.map(row => row.id), versions: rows.map(row => row.version) }, others.at(-1));
-  const proposal_id = proposal.id;
+  const proposal = await as(others.at(-1), 'POST', '/proposals',
+    { listing_ids: rows.map(row => row.id), versions: rows.map(row => row.version) });
+  const path = `/proposals/${proposal.id}`;
   const accepting = [...others.slice(0, -1), ...(done ? [presenter] : [])];
-  for (const owner of accepting) await rpc('respond_to_proposal', { proposal_id, accept: true }, owner);
-  for (const [owner, body] of messages) await call('/rest/v1/messages', { proposal_id, body }, sessions[owner]);
-  if (done) for (const owner of others) await rpc('confirm_received', { proposal_id }, owner);
+  for (const owner of accepting) await as(owner, 'POST', `${path}/respond`, { accept: true });
+  for (const [owner, body] of messages) await as(owner, 'POST', `${path}/messages`, { body });
+  if (done) for (const owner of others) await as(owner, 'POST', `${path}/received`);
   console.log(`Ready: ${title}`);
 }
 console.log(`Sign in as ${accounts[presenter].email} and open Proposals.`);

@@ -1,11 +1,8 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'item_details.dart';
+import 'api.dart';
 import 'listing.dart';
 
 abstract interface class Listings {
@@ -29,22 +26,22 @@ final listingsProvider =
 );
 
 class ListingStore implements Listings {
-  ListingStore(this.client, this.userId);
+  ListingStore(this.api, this.userId);
 
-  final SupabaseClient client;
+  final Api api;
   @override
   final String userId;
 
-  // A session refresh builds a new store, which must not reload the listings.
+  // A profile change builds a new store, which must not reload the listings.
   @override
   bool operator ==(Object other) =>
-      other is ListingStore && other.client == client && other.userId == userId;
+      other is ListingStore && other.api == api && other.userId == userId;
 
   @override
-  int get hashCode => Object.hash(client, userId);
+  int get hashCode => Object.hash(api, userId);
 
   void _checkSession() {
-    if (userId.isNotEmpty && client.auth.currentUser?.id != userId) {
+    if (userId.isNotEmpty && api.user?.id != userId) {
       throw StateError('Account changed');
     }
   }
@@ -55,15 +52,10 @@ class ListingStore implements Listings {
     const pageSize = 250;
     final listings = <Listing>[];
     while (true) {
-      final rows = await client
-          .from('app_listings')
-          .select()
-          .order('created_at')
-          .order('id')
-          .range(listings.length, listings.length + pageSize - 1)
-          .timeout(const Duration(seconds: 15));
+      final rows = await api.call(
+          'GET', '/listings?offset=${listings.length}&limit=$pageSize') as List;
       _checkSession();
-      listings.addAll(rows.map(Listing.fromJson));
+      listings.addAll(rows.cast<Map<String, dynamic>>().map(Listing.fromJson));
       if (rows.length < pageSize) return listings;
     }
   }
@@ -71,49 +63,30 @@ class ListingStore implements Listings {
   @override
   Future<void> publish(ListingDraft draft) async {
     _checkSession();
-    await client
-        .from('app_listings')
-        .insert(draft.toJson())
-        .timeout(const Duration(seconds: 15));
+    await api.call('POST', '/listings', body: draft.toJson());
   }
 
+  // The version stops an old screen overwriting a newer change.
   @override
   Future<void> edit(Listing row, ListingDraft draft) async {
     _checkSession();
-    // Matching the version stops an old screen overwriting a newer change.
-    await client.from('app_listings').update(draft.toJson())
-        .eq('owner_id', userId).eq('id', row.id)
-        .eq('version', row.version).eq('status', 'active')
-        .select('id').single().timeout(const Duration(seconds: 15));
+    await api.call('PATCH', '/listings/${row.id}?version=${row.version}',
+        body: draft.toJson());
   }
 
   @override
   Future<void> withdraw(Listing row) async {
     _checkSession();
-    await client.from('app_listings').update({'status': 'withdrawn'})
-        .eq('owner_id', userId).eq('id', row.id)
-        .eq('version', row.version).eq('status', 'active')
-        .select('id').single().timeout(const Duration(seconds: 15));
+    await api.call('DELETE', '/listings/${row.id}?version=${row.version}');
   }
 
-  // shortcut: a photo stays in R2 if its listing is never saved or drops it,
+  // shortcut: a photo stays stored if its listing is never saved or drops it,
   // add a cleanup job if storage grows.
   @override
   Future<String> uploadPhoto(Uint8List bytes) async {
     _checkSession();
-    final response = await http
-        .post(
-          Uri.parse(photosUrl),
-          headers: {
-            'Authorization': 'Bearer ${client.auth.currentSession?.accessToken}',
-            'apikey': const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
-          },
-          body: bytes,
-        )
-        .timeout(const Duration(seconds: 60));
-    if (response.statusCode != 201) {
-      throw StateError('Photo upload failed: ${response.statusCode}');
-    }
-    return (jsonDecode(response.body) as Map<String, dynamic>)['key'] as String;
+    final reply = await api.call('POST', '/photos',
+        body: bytes, timeout: const Duration(seconds: 60));
+    return (reply as Map<String, dynamic>)['key'] as String;
   }
 }

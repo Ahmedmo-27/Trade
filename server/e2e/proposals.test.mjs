@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import { createApp } from '../app.mjs';
 
 const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = process.env;
-assert.ok(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY, 'Set up server/.env first');
+assert.ok(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY, 'Set up server/.env.e2e first');
 assert.match(new URL(SUPABASE_URL).hostname, /^(127\.0\.0\.1|localhost)$/,
   'Use a local Supabase for these tests');
 

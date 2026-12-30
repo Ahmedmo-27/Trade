@@ -3,8 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
+import 'api.dart';
 import 'community.dart';
 import 'listing.dart' show itemKey;
 import 'login.dart';
@@ -390,7 +390,7 @@ class _ChangeLoginState extends State<_ChangeLogin> {
                   ? 'Email changed'
                   : 'Open the links we emailed you to confirm the change');
       return;
-    } on AuthException catch (exception) {
+    } on ApiException catch (exception) {
       error = exception.message;
     } catch (_) {
       error = 'Unable to connect. Please try again.';
@@ -489,7 +489,9 @@ class _ChangeLoginState extends State<_ChangeLogin> {
 bool validPhoto(String value) {
   final uri = Uri.tryParse(value);
   return uri != null &&
-      uri.scheme == 'https' &&
+      // The local test server has no HTTPS.
+      (uri.scheme == 'https' ||
+          serverUrl.isNotEmpty && value.startsWith('$serverUrl/')) &&
       uri.host.isNotEmpty &&
       uri.userInfo.isEmpty;
 }

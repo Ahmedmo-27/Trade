@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'api.dart';
+
 /// Declared from worst to best, so a higher index meets a lower minimum.
 enum ItemCondition {
   fair('fair', 'Fair', 'Works, with clear wear or damage'),
@@ -278,11 +280,13 @@ class ItemDetails {
       : [area, 'going to $destination'].nonNulls.join(', ');
 }
 
-/// The Worker that stores photos in Cloudflare R2. See worker/index.mjs.
-const photosUrl = String.fromEnvironment('PHOTOS_URL',
-    defaultValue: 'https://trade-photos.ahmed2303479.workers.dev');
+String photoUrl(String key) => '$serverUrl/photos/$key';
 
-String photoUrl(String key) => '$photosUrl/$key';
+/// Profiles store a full address. Older ones name a server that has moved.
+String avatarUrl(String saved) {
+  final key = RegExp(r'[0-9a-f-]{36}/[0-9a-f-]{36}$').stringMatch(saved);
+  return key == null ? saved : photoUrl(key);
+}
 
 /// A listing photo, or the category icon when there is none or it fails.
 class ItemPhoto extends StatelessWidget {

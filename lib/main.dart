@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account.dart';
+import 'api.dart';
 import 'brand_widgets.dart';
 import 'community.dart';
 import 'item_details.dart';
@@ -12,44 +12,33 @@ import 'listing_store.dart';
 import 'login.dart';
 import 'market_screen.dart';
 import 'notifications.dart';
+import 'proposals/api_proposal_repository.dart';
 import 'proposals/proposal.dart';
 import 'proposals/proposals_screen.dart';
-import 'proposals/supabase_proposal_repository.dart';
 import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-  const supabasePublishableKey =
-      String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-
-  if (supabaseUrl.isEmpty || supabasePublishableKey.isEmpty) {
+  if (serverUrl.isEmpty) {
     runApp(const MissingSettingsApp());
     return;
   }
 
-  await Supabase.initialize(
-    url: supabaseUrl,
-    publishableKey: supabasePublishableKey,
-  );
-
-  final client = Supabase.instance.client;
+  await api.restore();
   // Not awaited: the app must not wait for the permission dialog.
-  unawaited(startNotifications(client));
+  unawaited(startNotifications(api));
   runApp(
     AccountGate(
-      initialUser: client.auth.currentUser,
-      users: client.auth.onAuthStateChange.map((event) {
-        return event.session?.user;
-      }),
-      guest: buildGuestApp(client),
-      signedIn: buildSignedInApp,
+      initialUser: api.user,
+      users: api.users,
+      guest: buildGuestApp(api),
+      signedIn: (user) => buildSignedInApp(api, user),
     ),
   );
 }
 
-/// Shown when the app was built without its Supabase settings.
+/// Shown when the app was built without the server's address.
 class MissingSettingsApp extends StatelessWidget {
   const MissingSettingsApp({super.key});
 
@@ -63,7 +52,7 @@ class MissingSettingsApp extends StatelessWidget {
           body: SafeArea(
             child: EmptyState(
               icon: Icons.settings_outlined,
-              title: 'Supabase settings are missing',
+              title: 'The server address is missing',
               message: 'Stop the app and run it again with '
                   '--dart-define-from-file=client.json',
             ),
@@ -73,7 +62,7 @@ class MissingSettingsApp extends StatelessWidget {
 }
 
 // Guests browse the listings. The other tabs ask them to sign in.
-Widget buildGuestApp(SupabaseClient client) => TradeApp(
+Widget buildGuestApp(Api api) => TradeApp(
       account: const SignInPrompt(
         icon: Icons.person_outline,
         title: 'You are browsing as a guest',
@@ -81,10 +70,10 @@ Widget buildGuestApp(SupabaseClient client) => TradeApp(
       ),
       pages: [
         MarketScreen(
-          store: ListingStore(client, ''),
-          repository: SupabaseProposalRepository(client),
+          store: ListingStore(api, ''),
+          repository: ApiProposalRepository(api),
           showMatches: false,
-          community: SupabaseCommunity(client, ''),
+          community: ApiCommunity(api, ''),
         ),
         const SignInPrompt(
           icon: Icons.swap_horiz,
@@ -100,15 +89,14 @@ Widget buildGuestApp(SupabaseClient client) => TradeApp(
     );
 
 // Listings and Matches share the same data but show different results.
-Widget buildSignedInApp(User user) {
-  final client = Supabase.instance.client;
-  final store = ListingStore(client, user.id);
-  final repository = SupabaseProposalRepository(client);
-  final community = SupabaseCommunity(client, user.id);
+Widget buildSignedInApp(Api api, AppUser user) {
+  final store = ListingStore(api, user.id);
+  final repository = ApiProposalRepository(api);
+  final community = ApiCommunity(api, user.id);
 
-  final area = user.userMetadata?['area']?.toString() ?? '';
+  final area = user.metadata['area']?.toString() ?? '';
   final places = [
-    if (user.userMetadata?['places'] case final List<dynamic> saved)
+    if (user.metadata['places'] case final List<dynamic> saved)
       for (final place in saved) '$place',
   ];
 
@@ -116,43 +104,46 @@ Widget buildSignedInApp(User user) {
     email: user.email,
     account: AccountScreen(
       email: user.email,
-      firstName: user.userMetadata?['first_name']?.toString() ?? '',
-      lastName: user.userMetadata?['last_name']?.toString() ?? '',
+      firstName: user.metadata['first_name']?.toString() ?? '',
+      lastName: user.metadata['last_name']?.toString() ?? '',
       area: area,
       places: places,
       mobile:
-          user.userMetadata?['contact_mobile']?.toString() ?? user.phone ?? '',
-      photo: user.userMetadata?['avatar_url']?.toString() ?? '',
+          user.metadata['contact_mobile']?.toString() ?? user.phone ?? '',
+      photo: avatarUrl(user.metadata['avatar_url']?.toString() ?? ''),
       pendingEmail: user.newEmail ?? '',
       onChangeLogin: changeLogin,
       community: community,
       onUpload: (bytes) async => photoUrl(await store.uploadPhoto(bytes)),
       onSavePlaces: (area, places) async {
-        if (client.auth.currentUser?.id != user.id) {
+        if (api.user?.id != user.id) {
           throw StateError('Session changed');
         }
-        await client.auth.updateUser(
-            UserAttributes(data: {'area': area, 'places': places}));
+        await api.updateUser({
+          'data': {'area': area, 'places': places}
+        });
       },
       onSave: (profile) async {
-        if (client.auth.currentUser?.id != user.id) {
+        if (api.user?.id != user.id) {
           throw StateError('Session changed');
         }
         // Agreed traders read the contact, so keep it equal to the profile.
         await repository.saveContact(TraderContact(
             name: '${profile.firstName} ${profile.lastName}',
             phone: profile.mobile));
-        await client.auth.updateUser(UserAttributes(data: {
-          'first_name': profile.firstName,
-          'last_name': profile.lastName,
-          'contact_mobile': profile.mobile,
-          'avatar_url': profile.photo,
-        }));
+        await api.updateUser({
+          'data': {
+            'first_name': profile.firstName,
+            'last_name': profile.lastName,
+            'contact_mobile': profile.mobile,
+            'avatar_url': profile.photo,
+          }
+        });
       },
     ),
     onLogout: () async {
-      await stopNotifications(client);
-      await client.auth.signOut(scope: SignOutScope.local);
+      await stopNotifications(api);
+      await api.signOut();
     },
     pages: [
       MarketScreen(
@@ -191,14 +182,14 @@ class AccountGate extends StatelessWidget {
     required this.signedIn,
   });
 
-  final User? initialUser;
-  final Stream<User?> users;
+  final AppUser? initialUser;
+  final Stream<AppUser?> users;
   final Widget guest;
-  final Widget Function(User) signedIn;
+  final Widget Function(AppUser) signedIn;
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
+    return StreamBuilder<AppUser?>(
       initialData: initialUser,
       stream: users,
       builder: (context, snapshot) {
