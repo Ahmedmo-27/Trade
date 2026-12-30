@@ -134,7 +134,7 @@ void main() {
     await tester.tap(find.text('Publish'));
     await tester.pumpAndSettle();
     expect(find.text('Listing published'), findsOneWidget);
-    expect(find.text('Laptop for Camera'), findsOneWidget);
+    expect(find.text('Wants: Camera'), findsWidgets);
   });
 
   testWidgets('a withdrawn match disappears after refresh', (tester) async {

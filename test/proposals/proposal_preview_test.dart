@@ -66,6 +66,21 @@ void main() {
     expect(repository.createCalls.single.$2, [3, 1, 2]);
   });
 
+  testWidgets('cash can be added to a two-person offer only', (tester) async {
+    repository.onCreate = () async => proposalOf(directTrade, cash: 500);
+    await openPreview(tester, directTrade);
+    await tester.enterText(find.byType(TextFormField), '500');
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(repository.createCash, [500]);
+    expect(find.text('You pay 500 EGP extra'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await openPreview(tester, threeWayTrade);
+    expect(find.byType(TextFormField), findsNothing);
+  });
+
   testWidgets('Cancel makes no call', (tester) async {
     await openPreview(tester, directTrade);
     await tester.tap(find.text('Cancel'));

@@ -1,21 +1,52 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'proposal.dart';
 import 'proposal_repository.dart';
 
-/// Asks for a name and phone unless they are already saved. Returns false if
-/// the user cancels. A trade nobody can arrange is no use, so call this before
-/// accepting one.
+/// The database checks the same pattern.
+final _phonePattern = RegExp(r'^\+?[0-9][0-9 ()-]{6,19}$');
+
+/// The number as WhatsApp links need it: country code first, digits only.
+/// Null if it is not an Egyptian mobile or a full international number.
+String? whatsAppNumber(String phone) {
+  if (!_phonePattern.hasMatch(phone)) return null;
+  var digits = phone.replaceAll(RegExp(r'\D'), '');
+  if (phone.startsWith('+') || digits.startsWith('00')) {
+    digits = digits.replaceFirst(RegExp('^00'), '');
+  } else if (digits.startsWith('01')) {
+    digits = '2$digits';
+  } else if (!digits.startsWith('201')) {
+    return null;
+  }
+  // "+20 010..." keeps a zero that only belongs in the local form.
+  digits = digits.replaceFirst(RegExp('^2001'), '201');
+  final valid = digits.startsWith('20')
+      ? RegExp(r'^201[0125]\d{8}$')
+      : RegExp(r'^[1-9]\d{7,14}$');
+  return valid.hasMatch(digits) ? digits : null;
+}
+
+String? validateMobile(String? value) => whatsAppNumber(value?.trim() ?? '') ==
+        null
+    ? 'Enter a mobile number, like 01012345678. Start with + if it is not '
+        'Egyptian.'
+    : null;
+
+/// Asks for a name and mobile number unless usable ones are already saved. Returns
+/// false if the user cancels. A trade nobody can arrange is no use, so call
+/// this before accepting one.
 Future<bool> ensureContact(
   BuildContext context,
   ProposalRepository repository,
   String userId,
 ) async {
   final contacts = await repository.contacts();
-  if (contacts.containsKey(userId)) return true;
+  final mine = contacts[userId];
+  if (mine != null && whatsAppNumber(mine.phone) != null) return true;
   if (!context.mounted) return false;
-  return editContact(context, repository, null);
+  return editContact(context, repository, mine);
 }
 
 Future<bool> editContact(
@@ -42,7 +73,9 @@ class _ContactDialog extends StatefulWidget {
 
 class _ContactDialogState extends State<_ContactDialog> {
   final _form = GlobalKey<FormState>();
-  late String _name = widget.current?.name ?? '';
+  late final _names = widget.current?.nameFields(null);
+  late String _firstName = _names?['first_name'] ?? '';
+  late String _lastName = _names?['last_name'] ?? '';
   late String _phone = widget.current?.phone ?? '';
   bool _saving = false;
   String? _error;
@@ -54,8 +87,8 @@ class _ContactDialogState extends State<_ContactDialog> {
       _error = null;
     });
     try {
-      await widget.repository
-          .saveContact(TraderContact(name: _name, phone: _phone));
+      await widget.repository.saveContact(
+          TraderContact(name: '$_firstName $_lastName', phone: _phone));
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
@@ -82,26 +115,36 @@ class _ContactDialogState extends State<_ContactDialog> {
                     'after everyone has accepted it.'),
                 TextFormField(
                   enabled: !_saving,
-                  decoration: const InputDecoration(labelText: 'Name'),
+                  decoration: const InputDecoration(labelText: 'First name'),
                   textCapitalization: TextCapitalization.words,
-                  autofillHints: const [AutofillHints.name],
-                  maxLength: 60,
-                  initialValue: _name,
-                  onChanged: (value) => _name = value.trim(),
-                  validator: (_) => _name.isEmpty ? 'Enter your name' : null,
+                  autofillHints: const [AutofillHints.givenName],
+                  // Both names and a space must fit the contact's 60 characters.
+                  maxLength: 29,
+                  initialValue: _firstName,
+                  onChanged: (value) => _firstName = value.trim(),
+                  validator: (_) =>
+                      _firstName.isEmpty ? 'Enter your first name' : null,
                 ),
                 TextFormField(
                   enabled: !_saving,
-                  decoration: const InputDecoration(labelText: 'Phone'),
+                  decoration: const InputDecoration(labelText: 'Last name'),
+                  textCapitalization: TextCapitalization.words,
+                  autofillHints: const [AutofillHints.familyName],
+                  maxLength: 29,
+                  initialValue: _lastName,
+                  onChanged: (value) => _lastName = value.trim(),
+                  validator: (_) =>
+                      _lastName.isEmpty ? 'Enter your last name' : null,
+                ),
+                TextFormField(
+                  enabled: !_saving,
+                  decoration: const InputDecoration(
+                      labelText: 'Mobile number (WhatsApp)', errorMaxLines: 3),
                   keyboardType: TextInputType.phone,
                   autofillHints: const [AutofillHints.telephoneNumber],
                   initialValue: _phone,
                   onChanged: (value) => _phone = value.trim(),
-                  // The database checks the same pattern.
-                  validator: (_) =>
-                      RegExp(r'^\+?[0-9][0-9 ()-]{6,19}$').hasMatch(_phone)
-                          ? null
-                          : 'Enter a valid phone number',
+                  validator: validateMobile,
                 ),
                 if (_error case final error?)
                   Text(
@@ -163,6 +206,24 @@ class _HandoverSectionState extends State<HandoverSection> {
         .showSnackBar(const SnackBar(content: Text('Phone number copied')));
   }
 
+  Future<void> _message(String number, String name) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        Uri.https('wa.me', '/$number', {
+          'text': 'Hi $name, we agreed a trade on Trade. '
+              'When and where can we swap?',
+        }),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      // Handled below, like a refusal to open.
+    }
+    if (opened || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Could not open WhatsApp. Copy the number instead.')));
+  }
+
   Widget _trader(
     int index,
     TradeParticipant trader,
@@ -171,7 +232,9 @@ class _HandoverSectionState extends State<HandoverSection> {
     final mine = trader.userId == widget.currentUserId;
     final contact = contacts[trader.userId];
     final label = mine ? 'You' : 'Trader ${index + 1}';
-    return ListTile(
+    final number =
+        mine || contact == null ? null : whatsAppNumber(contact.phone);
+    final tile = ListTile(
       leading:
           Icon(trader.receivedAt == null ? Icons.schedule : Icons.check_circle),
       title: Text(contact == null ? label : '$label · ${contact.name}'),
@@ -181,7 +244,7 @@ class _HandoverSectionState extends State<HandoverSection> {
                 ? 'Add your contact details'
                 : 'No contact details yet. Check again later.'),
         if (trader.receivedAt != null)
-          'Item received'
+          mine ? 'Done: you have your item' : 'Done: has their item'
         else
           mine ? 'Waiting for your item' : 'Waiting for their item',
       ].join('\n')),
@@ -199,6 +262,21 @@ class _HandoverSectionState extends State<HandoverSection> {
                   onPressed: () => _copy(contact.phone),
                 ),
     );
+    if (number == null) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tile,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: FilledButton.icon(
+            icon: const Icon(Icons.chat_outlined),
+            label: const Text('Message on WhatsApp'),
+            onPressed: () => _message(number, contact!.name),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -208,7 +286,8 @@ class _HandoverSectionState extends State<HandoverSection> {
         children: [
           Text('Handover', style: Theme.of(context).textTheme.titleLarge),
           if (widget.participants.any((p) => p.receivedAt == null))
-            const Text('Contact each other to agree where and when to swap.'),
+            const Text('Contact each other on WhatsApp to agree where and '
+                'when to swap.'),
           FutureBuilder(
             future: _contacts,
             builder: (context, snapshot) {

@@ -9,6 +9,7 @@ import 'item_details.dart';
 import 'listing.dart';
 
 abstract interface class Listings {
+  /// Empty for a guest, who can only [load].
   String get userId;
   Future<List<Listing>> load();
   Future<void> publish(ListingDraft draft);
@@ -43,7 +44,7 @@ class ListingStore implements Listings {
   int get hashCode => Object.hash(client, userId);
 
   void _checkSession() {
-    if (client.auth.currentUser?.id != userId) {
+    if (userId.isNotEmpty && client.auth.currentUser?.id != userId) {
       throw StateError('Account changed');
     }
   }

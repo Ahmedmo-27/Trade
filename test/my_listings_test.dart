@@ -75,10 +75,9 @@ void main() {
 
   testWidgets('only my active listing can be changed', (tester) async {
     await open(tester);
-    expect(find.text('Camera for Laptop'), findsOneWidget);
-    expect(find.text('Book for Pen'), findsNothing);
-    expect(find.byTooltip('Edit'), findsOneWidget);
-    expect(find.byTooltip('Withdraw'), findsOneWidget);
+    expect(find.text('Wants: Laptop'), findsOneWidget);
+    expect(find.text('Book'), findsNothing);
+    expect(find.byTooltip('Edit'), findsNothing);
 
     await tester.tap(find.text('Mine'));
     await tester.pumpAndSettle();
@@ -86,10 +85,13 @@ void main() {
     expect(find.text('Book for Pen'), findsOneWidget);
     // The committed listing adds no buttons.
     expect(find.byTooltip('Edit'), findsOneWidget);
+    expect(find.byTooltip('Withdraw'), findsOneWidget);
   });
 
   testWidgets('an edit is saved and shown after reload', (tester) async {
     final store = await open(tester);
+    await tester.tap(find.text('Mine'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit'));
     await tester.pumpAndSettle();
     await openStep(tester, 'Item');
@@ -103,6 +105,8 @@ void main() {
 
   testWidgets('a card opens the full details', (tester) async {
     await open(tester);
+    await tester.tap(find.text('Mine'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Gaming · Good · Maadi'), findsOneWidget);
     await tester.tap(find.text('PlayStation for Camera'));
     await tester.pumpAndSettle();
@@ -117,6 +121,8 @@ void main() {
 
   testWidgets('withdrawal asks first, then hides the listing', (tester) async {
     final store = await open(tester);
+    await tester.tap(find.text('Mine'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Withdraw'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Keep'));
@@ -128,6 +134,10 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Withdraw'));
     await tester.pumpAndSettle();
     expect(store.rows.first.status, 'withdrawn');
-    expect(find.text('PlayStation for Camera'), findsNothing);
+    expect(find.text('Your listing · withdrawn'), findsOneWidget);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wants: Laptop'), findsWidgets);
+    expect(find.textContaining('Wants: Camera'), findsNothing);
   });
 }

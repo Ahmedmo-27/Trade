@@ -6,10 +6,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account.dart';
 import 'brand_widgets.dart';
+import 'community.dart';
+import 'item_details.dart';
 import 'listing_store.dart';
 import 'login.dart';
 import 'market_screen.dart';
 import 'notifications.dart';
+import 'proposals/proposal.dart';
 import 'proposals/proposals_screen.dart';
 import 'proposals/supabase_proposal_repository.dart';
 import 'theme.dart';
@@ -40,6 +43,7 @@ Future<void> main() async {
       users: client.auth.onAuthStateChange.map((event) {
         return event.session?.user;
       }),
+      guest: buildGuestApp(client),
       signedIn: buildSignedInApp,
     ),
   );
@@ -68,26 +72,81 @@ class MissingSettingsApp extends StatelessWidget {
       );
 }
 
+// Guests browse the listings. The other tabs ask them to sign in.
+Widget buildGuestApp(SupabaseClient client) => TradeApp(
+      account: const SignInPrompt(
+        icon: Icons.person_outline,
+        title: 'You are browsing as a guest',
+        message: 'Sign in to post items and trade with others.',
+      ),
+      pages: [
+        MarketScreen(
+          store: ListingStore(client, ''),
+          repository: SupabaseProposalRepository(client),
+          showMatches: false,
+          community: SupabaseCommunity(client, ''),
+        ),
+        const SignInPrompt(
+          icon: Icons.swap_horiz,
+          title: 'Find your matches',
+          message: 'Sign in and post an item to see who wants to trade for it.',
+        ),
+        const SignInPrompt(
+          icon: Icons.handshake_outlined,
+          title: 'Your proposals',
+          message: 'Sign in to send and answer trade proposals.',
+        ),
+      ],
+    );
+
 // Listings and Matches share the same data but show different results.
 Widget buildSignedInApp(User user) {
   final client = Supabase.instance.client;
   final store = ListingStore(client, user.id);
   final repository = SupabaseProposalRepository(client);
+  final community = SupabaseCommunity(client, user.id);
+
+  final area = user.userMetadata?['area']?.toString() ?? '';
+  final places = [
+    if (user.userMetadata?['places'] case final List<dynamic> saved)
+      for (final place in saved) '$place',
+  ];
 
   return TradeApp(
     email: user.email,
     account: AccountScreen(
       email: user.email,
+      firstName: user.userMetadata?['first_name']?.toString() ?? '',
+      lastName: user.userMetadata?['last_name']?.toString() ?? '',
+      area: area,
+      places: places,
       mobile:
           user.userMetadata?['contact_mobile']?.toString() ?? user.phone ?? '',
       photo: user.userMetadata?['avatar_url']?.toString() ?? '',
-      onSave: (mobile, photo) async {
+      pendingEmail: user.newEmail ?? '',
+      onChangeLogin: changeLogin,
+      community: community,
+      onUpload: (bytes) async => photoUrl(await store.uploadPhoto(bytes)),
+      onSavePlaces: (area, places) async {
         if (client.auth.currentUser?.id != user.id) {
           throw StateError('Session changed');
         }
+        await client.auth.updateUser(
+            UserAttributes(data: {'area': area, 'places': places}));
+      },
+      onSave: (profile) async {
+        if (client.auth.currentUser?.id != user.id) {
+          throw StateError('Session changed');
+        }
+        // Agreed traders read the contact, so keep it equal to the profile.
+        await repository.saveContact(TraderContact(
+            name: '${profile.firstName} ${profile.lastName}',
+            phone: profile.mobile));
         await client.auth.updateUser(UserAttributes(data: {
-          'contact_mobile': mobile,
-          'avatar_url': photo,
+          'first_name': profile.firstName,
+          'last_name': profile.lastName,
+          'contact_mobile': profile.mobile,
+          'avatar_url': profile.photo,
         }));
       },
     ),
@@ -100,15 +159,24 @@ Widget buildSignedInApp(User user) {
         key: const ValueKey('listings'),
         store: store,
         repository: repository,
+        community: community,
+        area: area,
+        places: places,
         showMatches: false,
       ),
       MarketScreen(
         key: const ValueKey('matches'),
         store: store,
         repository: repository,
+        community: community,
+        area: area,
+        places: places,
         showMatches: true,
       ),
-      ProposalsScreen(currentUserId: user.id, repository: repository),
+      ProposalsScreen(
+          currentUserId: user.id,
+          repository: repository,
+          community: community),
     ],
   );
 }
@@ -119,11 +187,13 @@ class AccountGate extends StatelessWidget {
     super.key,
     required this.initialUser,
     required this.users,
+    required this.guest,
     required this.signedIn,
   });
 
   final User? initialUser;
   final Stream<User?> users;
+  final Widget guest;
   final Widget Function(User) signedIn;
 
   @override
@@ -134,7 +204,7 @@ class AccountGate extends StatelessWidget {
       builder: (context, snapshot) {
         final user = snapshot.data;
         if (user == null || snapshot.hasError) {
-          return const TradeApp();
+          return guest;
         }
 
         // Clear the previous user's navigation history when accounts change.
@@ -167,20 +237,22 @@ class ThemeNotifier extends Notifier<ThemeMode> {
 
 class TradeApp extends StatelessWidget {
   const TradeApp(
-      {super.key, this.pages, this.account, this.email, this.onLogout});
+      {super.key,
+      required this.pages,
+      this.account,
+      this.email,
+      this.onLogout});
 
-  final List<Widget>? pages;
-  final AccountScreen? account;
+  final List<Widget> pages;
+  final Widget? account;
   final String? email;
+
+  /// Null for a guest, who gets a sign-in button instead.
   final Future<void> Function()? onLogout;
 
   Widget buildHome() {
-    final screens = pages;
-    if (screens == null) {
-      return const Login();
-    }
     return TradeHome(
-        pages: [...screens, account ?? AccountScreen(email: email)],
+        pages: [...pages, account ?? AccountScreen(email: email)],
         email: email,
         onLogout: onLogout);
   }
@@ -314,11 +386,18 @@ class _TradeHomeState extends State<TradeHome> {
         ],
       ),
       actions: [
-        IconButton(
-          tooltip: 'Sign out',
-          icon: const Icon(Icons.logout),
-          onPressed: signingOut || widget.onLogout == null ? null : signOut,
-        ),
+        if (widget.onLogout == null)
+          IconButton(
+            tooltip: 'Sign in',
+            icon: const Icon(Icons.login),
+            onPressed: () => openLogin(context),
+          )
+        else
+          IconButton(
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout),
+            onPressed: signingOut ? null : signOut,
+          ),
         const ThemeButton(),
       ],
     );

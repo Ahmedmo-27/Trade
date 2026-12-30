@@ -12,12 +12,18 @@ final proposalsProvider =
 
 abstract interface class ProposalRepository {
   /// Both lists are in trade order. Repeating a pending trade returns it.
-  Future<Proposal> create(List<String> listingIds, List<int> versions);
+  /// [cash] is the EGP the signed-in user adds, in two-person trades only.
+  Future<Proposal> create(List<String> listingIds, List<int> versions,
+      {int cash = 0});
 
   /// The signed-in user's proposals, newest first.
   Future<List<Proposal>> list();
 
   Future<Proposal> respond(String proposalId, {required bool accept});
+
+  /// Accepts the offer if its creator pays [cash] EGP in total, which they
+  /// must then accept or decline.
+  Future<Proposal> requestCash(String proposalId, int cash);
 
   /// Records that the signed-in user has their item. Safe to repeat.
   Future<Proposal> confirmReceived(String proposalId);

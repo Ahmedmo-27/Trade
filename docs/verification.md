@@ -1,8 +1,8 @@
 # Trade demonstration and acceptance checks
 
-The shared Trade project already has all four migrations. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
+The shared Trade project already has all the migrations, including favorites, chat, reports and extra cash. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
 
-Source base is GitHub 8df8916 plus the changes in this package. Use a clean Supabase test project. Keep the earlier database and its listings untouched. Run the four migrations in name order.
+Source base is GitHub 8df8916 plus the changes in this package. Use a clean Supabase test project. Keep the earlier database and its listings untouched. Run the migrations in name order. Unless a check says otherwise, enter the same area for every listing, because Matches needs a place in common.
 
 | Jira | Check | Expected observation |
 | --- | --- | --- |
@@ -21,11 +21,55 @@ A listing now has a category, brand and model, details for that category, what i
 | Check | Expected observation |
 | --- | --- |
 | Offer a Canon EOS R50 (Like new) for any phone. From another account offer a used phone for any camera, Like new or better. | Both accounts see a direct match. Editing the camera to Used removes it. |
-| Confirm or accept a trade for the first time. | The app asks for a name and phone. Cancel sends nothing. |
-| Open the trade before and after the last person accepts. | Names and phone numbers appear only once it is Agreed. |
-| Tap I received my item from each account. | The trade stays Agreed until the last receipt, then shows Completed. |
+| Create an account. | First name, last name and a mobile number that works on WhatsApp are required. |
+| Confirm or accept a trade from an account with no usable mobile number. | The app asks for the names and number. Cancel sends nothing. |
+| Open the trade before and after the last person accepts. | Names, phone numbers and Message on WhatsApp appear only once it is Agreed. The button opens a chat with that trader. |
+| Tap Mark as done from each account. | The trade stays Agreed and counts who is done. After the last one it shows Done. |
 
-Completed is worked out from the receipts. The database status stays agreed, so older builds can still open the inbox. An agreed trade cannot be cancelled in the app.
+Done is worked out from the receipts. The database status stays agreed, so older builds can still open the inbox. An agreed trade cannot be cancelled in the app.
+
+## Marketplace (30 December)
+
+Listings works like a classifieds app, with a wanted item in place of a price. A listing stores its subcategory, and itemGroups in lib/item_details.dart gives its main category. searchListings in lib/listing.dart filters the loaded rows on the phone.
+
+A trader can offer an item on any listing, and the owner accepts or declines. The Matches tab still finds only trades where everyone gets what they asked for, and the database still requires that of a three-person trade.
+
+| Check | Expected observation |
+| --- | --- |
+| Search for a word, open a main category, then a subcategory. Press Back. | The count and cards follow each choice. Back returns to all categories. |
+| Filter by an area and Wants something I have. | Only listings there whose owner wants one of your items remain. |
+| Open another trader's listing that wants something else. Tap Offer a trade, pick an item and confirm. Accept from the other account. | The trade is Agreed and both listings leave the marketplace. |
+
+## Two locations (30 December)
+
+A listing says where the owner is (area) and, optionally, where they are going (destination). The Matches tab needs every pair in a trade to share one of these places. A listing with no place still matches. The Account tab holds the user's location and up to ten places they are willing to go, which only extend that user's own Matches. findTrades in lib/listing.dart checks this on the phone. The database does not, so older builds keep working. An offer made from Listings can go to anyone.
+
+| Check | Expected observation |
+| --- | --- |
+| List a camera for any phone in Maadi, going to Dokki. From another account list a phone for any camera in Dokki. | Both accounts see a direct match. |
+| Change the phone's area to Heliopolis. | The match disappears from both accounts. Offer a trade still works from Listings. |
+| Type part of a listed area in either field. | The area is suggested, and tapping it fills the field. A new area can also be typed. |
+
+## Guests (30 December)
+
+The app opens on the marketplace without an account. Guests can browse, search and open listings. Posting an item, offering a trade, Matches, Proposals and Account ask them to sign in. The database lets guests read active listings only.
+
+| Check | Expected observation |
+| --- | --- |
+| Sign out, then search and open a listing. | Listings and details load without an account. |
+| Tap New listing, then Offer a trade on a listing. | Both open the sign-in form. Back returns to browsing. |
+
+## Favorites, reports, blocking and chat (31 December)
+
+Favorites, blocks, messages and reports are separate tables with Row Level Security in 20261231000000_community.sql. lib/community.dart is the interface to them, and test/fake_community.dart replaces it in tests.
+
+| Check | Expected observation |
+| --- | --- |
+| Tap the heart on an item, then open Saved. Try it as a guest. | The item is in Saved, also on another phone with the same account. A guest is asked to sign in. |
+| Send an offer and open Chat from both accounts. | Messages appear on both phones without refreshing. A third account cannot read them. |
+| Decline the offer and open Chat. | The messages remain, but nobody can write. |
+| Block a trader from a listing or a chat. | Neither account sees the other's listings. Shared pending offers expire. Unblock is in Account. |
+| Report a listing, then open Account as an admin. | Reports lists it. Remove listing withdraws it. Other accounts have no Reports entry. |
 
 ## Code walkthrough
 

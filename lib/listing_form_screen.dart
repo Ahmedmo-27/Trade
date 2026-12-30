@@ -49,11 +49,19 @@ class ListingFormScreen extends StatefulWidget {
     required this.onUpload,
     this.onSaveDraft,
     this.listing,
+    this.area = '',
+    this.areas = const [],
     this.pick = pickPhotos,
   });
 
   /// The listing or draft being edited, or null for a new one.
   final Listing? listing;
+
+  /// The area to start a new listing with.
+  final String area;
+
+  /// Places to suggest, from the profile and other listings.
+  final List<String> areas;
 
   final Future<void> Function(ListingDraft draft) onSave;
 
@@ -80,7 +88,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
   late ItemCondition? condition = details.condition;
   late String description = details.description ?? '';
   late final photos = [...details.photos];
-  late String area = details.area ?? '';
+  late String area = details.area ?? widget.area;
+  late String destination = details.destination ?? '';
   late bool? hasFaults = details.faults?.isNotEmpty;
   late String faults = details.faults ?? '';
   late final specs = {...details.specs};
@@ -96,6 +105,9 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
 
   /// The category pickers showing every option again after a choice.
   final reopened = <String>{};
+
+  /// The main category open in each picker, while choosing its subcategory.
+  final openGroups = <String, String>{};
 
   bool get isLast => step == _steps.length - 1;
   bool get busy => saving || uploading;
@@ -165,6 +177,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
           description: description,
           photos: [...photos],
           area: area,
+          destination: destination.isEmpty ? null : destination,
           faults: hasFaults! ? faults : '',
           // Answers to another category's questions stay out.
           specs: {
@@ -196,6 +209,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
           description: description,
           photos: [...photos],
           area: area,
+          destination: destination.isEmpty ? null : destination,
           // Empty means no faults, so an undescribed fault stays unanswered.
           faults: switch (hasFaults) {
             false => '',
@@ -318,20 +332,46 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
               ),
             );
           }
-          return tiles(3, [
-            for (final MapEntry(key: name, value: item)
-                in itemCategories.entries)
-              choiceTile(
-                icon: item.icon,
-                label: name,
-                selected: value == name,
-                onTap: () {
-                  select(name);
-                  reopened.remove(label);
-                  onChanged(name);
-                },
+          final group = openGroups[label];
+          if (group == null) {
+            return tiles(3, [
+              for (final MapEntry(key: name, value: icon) in itemGroups.entries)
+                choiceTile(
+                  icon: icon,
+                  label: name,
+                  selected: itemCategories[value]?.group == name,
+                  onTap: () => setState(() => openGroups[label] = name),
+                ),
+            ]);
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextButton.icon(
+                onPressed: busy
+                    ? null
+                    : () => setState(() => openGroups.remove(label)),
+                icon: const Icon(Icons.arrow_back),
+                label: Text(group),
               ),
-          ]);
+              tiles(3, [
+                for (final MapEntry(key: name, value: item)
+                    in itemCategories.entries)
+                  if (item.group == group)
+                    choiceTile(
+                      icon: item.icon,
+                      label: name,
+                      selected: value == name,
+                      onTap: () {
+                        select(name);
+                        reopened.remove(label);
+                        openGroups.remove(label);
+                        onChanged(name);
+                      },
+                    ),
+              ]),
+            ],
+          );
         },
       );
 
@@ -414,6 +454,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
     int maxLength = 80,
     int minLines = 1,
     bool counter = true,
+    TextEditingController? controller,
+    FocusNode? focusNode,
     FormFieldValidator<String>? validator,
   }) =>
       TextFormField(
@@ -432,9 +474,40 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
         minLines: minLines,
         maxLines: minLines > 1 ? 8 : 1,
         maxLength: maxLength,
-        initialValue: value,
+        controller: controller,
+        focusNode: focusNode,
+        initialValue: controller == null ? value : null,
         onChanged: (value) => onChanged(value.trim()),
         validator: validator,
+      );
+
+  /// A text field that suggests the places other listings use.
+  Widget placeField({
+    required String label,
+    required String helper,
+    required String value,
+    required ValueChanged<String> onChanged,
+    required FormFieldValidator<String> validator,
+  }) =>
+      Autocomplete<String>(
+        initialValue: TextEditingValue(text: value),
+        optionsViewOpenDirection: OptionsViewOpenDirection.mostSpace,
+        optionsBuilder: (text) => widget.areas
+            .where((area) => itemKey(area).contains(itemKey(text.text))),
+        // Choosing a suggestion does not call the field's onChanged.
+        onSelected: onChanged,
+        fieldViewBuilder: (_, controller, focusNode, __) => textField(
+          label: label,
+          hint: 'Nasr City',
+          helper: helper,
+          value: value,
+          maxLength: 60,
+          counter: false,
+          controller: controller,
+          focusNode: focusNode,
+          onChanged: onChanged,
+          validator: validator,
+        ),
       );
 
   Widget photoPicker() {
@@ -709,16 +782,22 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
             onChanged: (value) => description = value,
             validator: (_) => description.isEmpty ? 'Describe your item' : null,
           ),
-          textField(
-            label: 'Area',
-            hint: 'Nasr City',
+          placeField(
+            label: 'Where you are',
             helper: 'Everyone can see this. Do not enter your address.',
             value: area,
-            maxLength: 60,
-            counter: false,
             onChanged: (value) => area = value,
             validator: (_) =>
-                area.length < 2 ? 'Enter the area you can meet in' : null,
+                area.length < 2 ? 'Enter the area you are in' : null,
+          ),
+          placeField(
+            label: 'Where you are going (optional)',
+            helper: 'We also match you with traders there. '
+                'Everyone can see this.',
+            value: destination,
+            onChanged: (value) => destination = value,
+            validator: (_) =>
+                destination.length == 1 ? 'Enter at least 2 characters' : null,
           ),
         ]),
         page(4, 'What do you want for it?',
@@ -782,9 +861,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
                   height: 2,
-                  color: index <= step
-                      ? colors.primary
-                      : colors.outlineVariant,
+                  color: index <= step ? colors.primary : colors.outlineVariant,
                 ),
               ),
             Semantics(
@@ -844,8 +921,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isNew =
-        widget.listing == null || widget.listing!.status == 'draft';
+    final isNew = widget.listing == null || widget.listing!.status == 'draft';
     final colors = Theme.of(context).colorScheme;
     // A phone on its side has no height to spare for a separate step bar.
     final compact = MediaQuery.sizeOf(context).height < 500;

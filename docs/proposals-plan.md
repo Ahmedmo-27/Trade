@@ -40,8 +40,10 @@ logic stays in Postgres. The server only checks the request shape and forwards t
 | Request | Body | Postgres function |
 |---|---|---|
 | `GET /health` | none | none |
-| `POST /proposals` | `{"listing_ids": [...], "versions": [...]}` | `create_proposal(listing_ids, versions)` |
+| `POST /proposals` | `{"listing_ids": [...], "versions": [...], "cash": 500}` (`cash` is optional) | `create_proposal(listing_ids, versions, cash)` |
 | `POST /proposals/:id/respond` | `{"accept": true}` | `respond_to_proposal(proposal_id, accept)` |
+
+The app calls `request_cash(proposal_id, cash)` in Supabase directly, like `confirm_received`.
 
 Both POST requests need `Authorization: Bearer <Supabase access token>`. Argument names must match the SQL
 exactly, because Supabase finds functions by argument name. The app reads proposals straight from Supabase.

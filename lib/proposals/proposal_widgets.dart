@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'proposal.dart';
 
@@ -35,6 +36,45 @@ import 'proposal.dart';
           foreground: colors.onSurfaceVariant,
         ),
     };
+
+/// The extra cash as [userId] sees it.
+String cashLabel(Proposal proposal, String userId) =>
+    '${proposal.creatorId == userId ? 'You pay' : 'You get'} '
+    '${proposal.cash} EGP extra';
+
+/// A whole number of EGP, at most the 9999999 the database allows.
+class CashField extends StatelessWidget {
+  const CashField({
+    super.key,
+    required this.label,
+    required this.onChanged,
+    this.enabled = true,
+    this.autofocus = false,
+    this.validator,
+  });
+
+  final String label;
+
+  /// Gets 0 when the field is empty.
+  final ValueChanged<int> onChanged;
+  final bool enabled;
+  final bool autofocus;
+  final FormFieldValidator<String>? validator;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        enabled: enabled,
+        autofocus: autofocus,
+        decoration: InputDecoration(labelText: label, suffixText: 'EGP'),
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(7),
+        ],
+        onChanged: (value) => onChanged(int.tryParse(value) ?? 0),
+        validator: validator,
+      );
+}
 
 class ErrorNotice extends StatelessWidget {
   const ErrorNotice(this.message, {super.key});

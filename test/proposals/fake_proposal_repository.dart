@@ -34,12 +34,14 @@ Proposal proposalOf(
   String? reason,
   String id = 'p1',
   Set<String> received = const {},
+  int cash = 0,
 }) =>
     Proposal(
       id: id,
       creatorId: accepted.first,
       status: status,
       statusReason: reason,
+      cash: cash,
       participants: [
         for (final p in participants)
           TradeParticipant(
@@ -60,6 +62,8 @@ Proposal proposalOf(
 
 class FakeProposalRepository implements ProposalRepository {
   final createCalls = <(List<String>, List<int>)>[];
+  final createCash = <int>[];
+  final cashCalls = <(String, int)>[];
   final respondCalls = <(String, bool)>[];
 
   Future<Proposal> Function() onCreate = () async => proposalOf(directTrade);
@@ -68,9 +72,20 @@ class FakeProposalRepository implements ProposalRepository {
   Future<List<Proposal>> Function() onList = () async => [];
 
   @override
-  Future<Proposal> create(List<String> listingIds, List<int> versions) {
+  Future<Proposal> create(List<String> listingIds, List<int> versions,
+      {int cash = 0}) {
+    createCash.add(cash);
     createCalls.add((listingIds, versions));
     return onCreate();
+  }
+
+  Future<Proposal> Function() onRequestCash =
+      () async => throw StateError('unexpected cash request');
+
+  @override
+  Future<Proposal> requestCash(String proposalId, int cash) {
+    cashCalls.add((proposalId, cash));
+    return onRequestCash();
   }
 
   /// The IDs used across these tests, so only contact tests see the prompt.

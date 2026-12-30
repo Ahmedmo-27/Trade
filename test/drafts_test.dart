@@ -143,6 +143,8 @@ void main() {
     });
     final store = await open(tester);
     store.fail = true;
+    await tester.tap(find.text('Mine'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pixel 9'));
     await tester.pumpAndSettle();
     await openStep(tester, 'Review');

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trade/proposals/proposal.dart';
 import 'package:trade/proposals/proposal_detail_screen.dart';
 import 'package:trade/proposals/proposal_repository.dart';
+import 'package:trade/proposals/trader_contacts.dart';
 
 import 'fake_proposal_repository.dart';
 
@@ -97,8 +99,100 @@ void main() {
     expect(repository.respondCalls, [('p1', false)]);
   });
 
-  testWidgets('accepting asks for contact details first', (tester) async {
+  testWidgets('the listing owner can ask for more cash', (tester) async {
+    repository.onRequestCash = () async => Proposal(
+          id: 'p1',
+          creatorId: 'mohamed',
+          status: ProposalStatus.pending,
+          cash: 500,
+          participants: proposalOf(directTrade).participants,
+        );
+    await openDetail(
+        tester, proposalOf(directTrade, accepted: {'mohamed'}, cash: 200));
+    expect(find.text('You get 200 EGP extra'), findsOneWidget);
+    await tester.tap(find.text('Ask for cash'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '200');
+    await tester.tap(find.text('Send request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter more than 200 EGP'), findsOneWidget);
+    expect(repository.cashCalls, isEmpty);
+
+    await tester.enterText(find.byType(TextFormField), '500');
+    await tester.tap(find.text('Send request'));
+    await tester.pumpAndSettle();
+    expect(repository.cashCalls, [('p1', 500)]);
+    expect(find.text('You get 500 EGP extra'), findsOneWidget);
+    expect(find.text('You asked for this amount.'), findsOneWidget);
+    expect(find.text('Accept'), findsNothing);
+  });
+
+  testWidgets('asking for cash needs contact details first', (tester) async {
     repository.savedContacts = {};
+    await openDetail(tester, proposalOf(directTrade, accepted: {'mohamed'}));
+    await tester.tap(find.text('Ask for cash'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '500');
+    await tester.tap(find.text('Send request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your contact details'), findsOneWidget);
+    expect(repository.cashCalls, isEmpty);
+  });
+
+  testWidgets('the creator accepts or declines the requested cash',
+      (tester) async {
+    final asked = Proposal(
+      id: 'p1',
+      creatorId: 'ahmed',
+      status: ProposalStatus.pending,
+      cash: 500,
+      participants: proposalOf(directTrade, accepted: {'mohamed'}).participants,
+    );
+    repository.onRespond = () async => proposalOf(directTrade,
+        accepted: {'ahmed', 'mohamed'},
+        status: ProposalStatus.agreed,
+        cash: 500);
+    await openDetail(tester, asked);
+    expect(find.text('You pay 500 EGP extra'), findsOneWidget);
+    expect(
+        find.text('The other trader asked for this amount.'), findsOneWidget);
+    expect(find.text('Ask for cash'), findsNothing);
+    expect(find.text('Decline'), findsOneWidget);
+    await tester.tap(find.text('Accept'));
+    await tester.pumpAndSettle();
+    expect(repository.respondCalls, [('p1', true)]);
+  });
+
+  testWidgets('a three-way trade has no cash request', (tester) async {
+    await openDetail(tester, received);
+    expect(find.text('Ask for cash'), findsNothing);
+  });
+
+  test('mobile numbers become WhatsApp numbers', () {
+    for (final (typed, number) in [
+      ('01012345678', '201012345678'),
+      ('0101 234-5678', '201012345678'),
+      ('+20 101 234 5678', '201012345678'),
+      ('+20 0101 234 5678', '201012345678'),
+      ('00201012345678', '201012345678'),
+      ('201012345678', '201012345678'),
+      ('+44 7700 900001', '447700900001'),
+      ('', null),
+      ('000 0000 0002', null),
+      ('0101234567', null),
+      ('01312345678', null),
+      ('0223456789', null),
+      ('7700900001', null),
+    ]) {
+      expect(whatsAppNumber(typed), number, reason: typed);
+    }
+  });
+
+  testWidgets('accepting asks for contact details first', (tester) async {
+    // An unusable number counts as missing.
+    repository.savedContacts = {
+      'ahmed': const TraderContact(name: 'Ahmed', phone: '000 0000 0001'),
+    };
     repository.onRespond = () async =>
         proposalOf(threeWayTrade, accepted: {'mohamed', 'ahmed'});
     await openDetail(tester, received);
@@ -110,16 +204,19 @@ void main() {
 
     await tester.tap(find.text('Accept'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Ahmed');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Phone'), 'no');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(find.text('Enter a valid phone number'), findsOneWidget);
+    expect(find.text('Enter your last name'), findsOneWidget);
+    expect(find.textContaining('Enter a mobile number'), findsOneWidget);
     await tester.enterText(
-        find.widgetWithText(TextFormField, 'Phone'), '+20 100 000 0000');
+        find.widgetWithText(TextFormField, 'Last name'), 'Ali');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Mobile number (WhatsApp)'),
+        '+20 100 000 0000');
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(repository.savedContacts['ahmed']!.phone, '+20 100 000 0000');
+    expect(repository.savedContacts['ahmed']!.name, 'Ahmed Ali');
     expect(repository.respondCalls, [('p1', true)]);
   });
 
@@ -140,14 +237,28 @@ void main() {
     expect(find.textContaining('Name of mohamed'), findsOneWidget);
     expect(find.byTooltip('Copy phone number'), findsOneWidget);
 
-    await tester.tap(find.text('I received my item'));
+    // Only the other trader gets the button.
+    String? opened;
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      opened = (call.arguments as Map)['url'] as String?;
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.tap(find.text('Message on WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(opened, startsWith('https://wa.me/201000000000?text=Hi'));
+    expect(find.textContaining('Could not open WhatsApp'), findsOneWidget);
+
+    await tester.tap(find.text('Mark as done'));
     await tester.pumpAndSettle();
     expect(find.textContaining('you have Guitar'), findsOneWidget);
     await tester.tap(find.text('Yes, I have it'));
     await tester.pumpAndSettle();
-    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
     expect(find.textContaining('Contact each other'), findsNothing);
-    expect(find.text('I received my item'), findsNothing);
+    expect(find.text('Mark as done'), findsNothing);
   });
 
   testWidgets('a failed receipt that was saved is not offered again',
@@ -157,11 +268,11 @@ void main() {
     repository.onList = () async => [agreed({'ahmed'})];
     await openDetail(tester, agreed({}));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('I received my item'));
+    await tester.tap(find.text('Mark as done'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yes, I have it'));
     await tester.pumpAndSettle();
-    expect(find.text('I received my item'), findsNothing);
+    expect(find.text('Mark as done'), findsNothing);
     expect(find.text('Could not reach it.'), findsNothing);
   });
 
@@ -174,6 +285,6 @@ void main() {
     await tester.tap(find.text('Accept'));
     await tester.pumpAndSettle();
     expect(find.text('Could not reach it.'), findsNothing);
-    expect(find.text('I received my item'), findsOneWidget);
+    expect(find.text('Mark as done'), findsOneWidget);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../community.dart';
 import 'proposal.dart';
 import 'proposal_detail_screen.dart';
 import 'proposal_repository.dart';
@@ -12,10 +13,14 @@ class ProposalsScreen extends ConsumerStatefulWidget {
     super.key,
     required this.currentUserId,
     required this.repository,
+    this.community,
   });
 
   final String currentUserId;
   final ProposalRepository repository;
+
+  /// Null hides the chat.
+  final Community? community;
 
   @override
   ConsumerState<ProposalsScreen> createState() => _ProposalsScreenState();
@@ -38,6 +43,7 @@ class _ProposalsScreenState extends ConsumerState<ProposalsScreen> {
           proposal: proposal,
           currentUserId: widget.currentUserId,
           repository: widget.repository,
+          community: widget.community,
         ),
       ),
     );
@@ -96,6 +102,7 @@ class _ProposalsScreenState extends ConsumerState<ProposalsScreen> {
         for (final proposal in proposals)
           _ProposalCard(
             proposal: proposal,
+            currentUserId: widget.currentUserId,
             needsAnswer: proposal.needsResponseFrom(widget.currentUserId),
             onTap: () => _open(proposal),
           ),
@@ -105,11 +112,13 @@ class _ProposalsScreenState extends ConsumerState<ProposalsScreen> {
 class _ProposalCard extends StatelessWidget {
   const _ProposalCard({
     required this.proposal,
+    required this.currentUserId,
     required this.needsAnswer,
     required this.onTap,
   });
 
   final Proposal proposal;
+  final String currentUserId;
   final bool needsAnswer;
   final VoidCallback onTap;
 
@@ -135,6 +144,8 @@ class _ProposalCard extends StatelessWidget {
                       proposal.participants.map((p) => p.item).join(' → '),
                       style: theme.textTheme.titleMedium,
                     ),
+                    if (proposal.cash > 0)
+                      Text(cashLabel(proposal, currentUserId)),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 6),

@@ -42,6 +42,7 @@ void main() {
         'description': 'Two years old',
         'photos': ['user-1/a'],
         'area': 'Maadi',
+        'destination': 'Dokki',
         'faults': '',
         'specs': {'Memory': '16GB'},
         'included': ['Charger'],

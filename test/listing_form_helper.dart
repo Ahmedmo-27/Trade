@@ -24,11 +24,15 @@ Future<void> openStep(WidgetTester tester, String name) =>
     tapVisible(tester, find.byTooltip(name));
 
 /// [label] is "Category" or "Wanted category".
-Future<void> chooseCategory(WidgetTester tester, String label, String name) =>
-    tapVisible(
+Future<void> chooseCategory(
+    WidgetTester tester, String label, String name) async {
+  for (final text in [itemCategories[name]!.group, name]) {
+    await tapVisible(
         tester,
         find.descendant(
-            of: find.byKey(ValueKey(label)), matching: find.text(name)));
+            of: find.byKey(ValueKey(label)), matching: find.text(text)));
+  }
+}
 
 /// Fills every required field and stops at the review. [wantItem] may be left out to accept anything.
 /// The screen's picker must return a photo.
@@ -53,7 +57,7 @@ Future<void> fillListing(
   await tapVisible(tester, find.text('No known faults'));
   await tapVisible(tester, find.text('Next'));
   await tester.enterText(field('Description'), 'Two years old, works well');
-  await tester.enterText(field('Area'), 'Maadi');
+  await tester.enterText(field('Where you are'), 'Maadi');
   await tapVisible(tester, find.text('Next'));
   await chooseCategory(tester, 'Wanted category', wantCategory);
   await tester.enterText(field('Wanted brand or model (optional)'), wantItem);

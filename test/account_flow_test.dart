@@ -67,19 +67,31 @@ class MemoryListings implements Listings {
 void main() {
   testWidgets('email confirmation returns to login without a password', (tester) async {
     await tester.pumpWidget(MaterialApp(
-      home: Login(authenticate: (email, password, register) async {
-        expect(register, isTrue);
+      home: Login(authenticate: (email, password, trader) async {
+        expect(trader, (
+          firstName: 'Aly',
+          lastName: 'Hassan',
+          mobile: '01012345678'
+        ));
         expect(email, 'aly@example.com');
         return false;
       }),
     ));
     await tester.tap(find.text('Create a Trade account'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'aly@example.com');
+    for (final (label, value) in [
+      ('First name', ' Aly '),
+      ('Last name', 'Hassan'),
+      ('Mobile number (WhatsApp)', '01012345678'),
+      ('Email', 'aly@example.com'),
+    ]) {
+      await tester.enterText(find.widgetWithText(TextFormField, label), value);
+    }
     for (final label in ['Password', 'Confirm password']) {
       await tester.enterText(
           find.widgetWithText(TextFormField, label), 'sample-password');
     }
+    await tester.ensureVisible(find.text('Create account'));
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Check your email'), findsOneWidget);
@@ -95,6 +107,15 @@ void main() {
     await tester.pumpWidget(AccountGate(
       initialUser: account('ahmed'),
       users: sessions.stream,
+      guest: TradeApp(pages: [
+        MarketScreen(
+          store: MemoryListings(''),
+          repository: repository,
+          showMatches: false,
+        ),
+        const SizedBox(),
+        const SizedBox(),
+      ]),
       signedIn: (user) {
         final store = stores.putIfAbsent(user.id, () => MemoryListings(user.id));
         return TradeApp(
@@ -124,7 +145,7 @@ void main() {
         wantItem: 'Guitar');
     await tester.tap(find.text('Publish'));
     await tester.pumpAndSettle();
-    expect(find.text('PlayStation for Guitar'), findsOneWidget);
+    expect(find.text('Wants: Guitar'), findsWidgets);
     await tester.tap(find.text('Matches'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Direct exchange'));
@@ -138,15 +159,34 @@ void main() {
 
     sessions.add(null);
     await tester.pumpAndSettle();
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.byTooltip('Sign in'), findsOneWidget);
     expect(find.text('Trade proposal', skipOffstage: false), findsNothing);
+
+    // A guest can open a listing, but needs an account to post or offer.
+    expect(find.text('Mine'), findsNothing);
+    // The SnackBar from the proposal covers the button until it closes.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New listing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to post an item.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Yamaha F310 Guitar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yamaha F310 Guitar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Offer a trade'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to offer a trade.'), findsOneWidget);
+
     sessions.add(account('sara'));
     await tester.pumpAndSettle();
     expect(find.text('sara@example.com'), findsOneWidget);
-    expect(find.text('PlayStation for Guitar'), findsNothing);
+    expect(find.text('Wants: Guitar'), findsNothing);
     expect(Navigator.of(tester.element(find.byType(Scaffold))).canPop(), isFalse);
     await tester.tap(find.byTooltip('Sign out'));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.byTooltip('Sign in'), findsOneWidget);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'item_details.dart';
+import 'proposals/proposal_widgets.dart';
 
 /// Everything known about one item, from a listing or a proposal's copy of it.
 class ListingDetailScreen extends StatelessWidget {
@@ -9,6 +10,8 @@ class ListingDetailScreen extends StatelessWidget {
     required this.item,
     required this.details,
     this.wants,
+    this.onOffer,
+    this.actions,
   });
 
   final String item;
@@ -17,10 +20,24 @@ class ListingDetailScreen extends StatelessWidget {
   /// What the owner asks for in return. Null inside a proposal.
   final String? wants;
 
+  /// Starts a trade for this item. Null hides the button.
+  final VoidCallback? onOffer;
+
+  final List<Widget>? actions;
+
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Item details')),
+        appBar: AppBar(title: const Text('Item details'), actions: actions),
         body: ListingDetails(item: item, details: details, wants: wants),
+        bottomNavigationBar: onOffer == null
+            ? null
+            : ActionBar(actions: [
+                FilledButton.icon(
+                  onPressed: onOffer,
+                  icon: const Icon(Icons.swap_horiz),
+                  label: const Text('Offer a trade'),
+                ),
+              ]),
       );
 }
 

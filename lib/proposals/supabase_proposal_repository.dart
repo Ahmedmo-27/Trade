@@ -25,10 +25,12 @@ class SupabaseProposalRepository implements ProposalRepository {
   int get hashCode => _supabase.hashCode;
 
   @override
-  Future<Proposal> create(List<String> listingIds, List<int> versions) =>
+  Future<Proposal> create(List<String> listingIds, List<int> versions,
+          {int cash = 0}) =>
       _write('create_proposal', '/proposals', {
         'listing_ids': listingIds,
         'versions': versions,
+        if (cash > 0) 'cash': cash,
       });
 
   @override
@@ -63,7 +65,10 @@ class SupabaseProposalRepository implements ProposalRepository {
     }
   }
 
-  // The Node proxy has no route for receipts or contacts, so these go direct.
+  // The Node proxy has no route for these, so they go direct.
+  @override
+  Future<Proposal> requestCash(String proposalId, int cash) =>
+      _rpc('request_cash', {'proposal_id': proposalId, 'cash': cash});
   @override
   Future<Proposal> confirmReceived(String proposalId) =>
       _rpc('confirm_received', {'proposal_id': proposalId});
@@ -90,6 +95,13 @@ class SupabaseProposalRepository implements ProposalRepository {
       'name': contact.name,
       'phone': contact.phone,
     }).timeout(_timeout);
+    // The Account tab reads these, so an edit here must show there too.
+    await _supabase.auth
+        .updateUser(UserAttributes(data: {
+          ...contact.nameFields(_supabase.auth.currentUser?.userMetadata),
+          'contact_mobile': contact.phone,
+        }))
+        .timeout(_timeout);
   }
 
   @override

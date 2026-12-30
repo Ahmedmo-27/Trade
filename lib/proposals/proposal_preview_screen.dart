@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../community.dart';
 import 'proposal.dart';
 import 'proposal_detail_screen.dart';
 import 'proposal_repository.dart';
@@ -14,6 +15,7 @@ class ProposalPreviewScreen extends StatefulWidget {
     required this.participants,
     required this.currentUserId,
     required this.repository,
+    this.community,
   });
 
   /// In trade order.
@@ -21,12 +23,16 @@ class ProposalPreviewScreen extends StatefulWidget {
   final String currentUserId;
   final ProposalRepository repository;
 
+  /// Null hides the chat.
+  final Community? community;
+
   @override
   State<ProposalPreviewScreen> createState() => _ProposalPreviewScreenState();
 }
 
 class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
   bool _sending = false;
+  int _cash = 0;
   String? _error;
 
   Future<void> _confirm() async {
@@ -48,6 +54,7 @@ class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
       proposal = await widget.repository.create(
         [for (final p in widget.participants) p.listingId],
         [for (final p in widget.participants) p.listingVersion],
+        cash: _cash,
       );
     } catch (error) {
       if (!mounted) return;
@@ -66,6 +73,7 @@ class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
           proposal: proposal,
           currentUserId: widget.currentUserId,
           repository: widget.repository,
+          community: widget.community,
         ),
       ),
     );
@@ -84,6 +92,14 @@ class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
             currentUserId: widget.currentUserId,
           ),
           const SizedBox(height: 16),
+          if (widget.participants.length == 2) ...[
+            CashField(
+              label: 'Add cash to your offer (optional)',
+              enabled: !_sending,
+              onChanged: (value) => _cash = value,
+            ),
+            const SizedBox(height: 16),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

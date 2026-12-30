@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../chat_screen.dart';
+import '../community.dart';
+import '../safety.dart';
 import 'proposal.dart';
 import 'proposal_repository.dart';
 import 'proposal_widgets.dart';
@@ -12,11 +15,15 @@ class ProposalDetailScreen extends StatefulWidget {
     required this.proposal,
     required this.currentUserId,
     required this.repository,
+    this.community,
   });
 
   final Proposal proposal;
   final String currentUserId;
   final ProposalRepository repository;
+
+  /// Null hides the chat.
+  final Community? community;
 
   @override
   State<ProposalDetailScreen> createState() => _ProposalDetailScreenState();
@@ -36,7 +43,62 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
   /// A failed answer may have been saved, so reload before voting again.
   bool _mustReload = false;
 
-  Future<void> _accept() async {
+  Future<void> _accept() => _withContact(() => _respond(true));
+
+  Future<void> _requestCash() async {
+    final form = GlobalKey<FormState>();
+    var cash = 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ask for extra cash'),
+        scrollable: true,
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              Text('${_proposal.cash > 0 ? 'They offered ${_proposal.cash} EGP. '
+                  'Enter the new total. ' : ''}'
+                  'You accept the trade at this amount, and they can accept or '
+                  'decline. You can ask once.'),
+              CashField(
+                label: 'Total cash',
+                autofocus: true,
+                onChanged: (value) => cash = value,
+                validator: (_) => cash > _proposal.cash
+                    ? null
+                    : 'Enter more than ${_proposal.cash} EGP',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.of(context).pop(true);
+              }
+            },
+            child: const Text('Send request'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _withContact(() => _save(
+          () => widget.repository.requestCash(_proposal.id, cash),
+          'You asked for $cash EGP.',
+        ));
+  }
+
+  /// Runs [answer] once the user has contact details to share.
+  Future<void> _withContact(Future<void> Function() answer) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -51,7 +113,7 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    if (ready) await _respond(true);
+    if (ready) await answer();
   }
 
   Future<void> _respond(bool accept) => _save(
@@ -107,7 +169,11 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
     final trade = _proposal.participants;
     final me = trade.indexWhere((p) => p.userId == widget.currentUserId);
     // The trader before me gives to me. Dart's % keeps -1 in range.
-    final item = trade[(me - 1) % trade.length].item;
+    final item = [
+      trade[(me - 1) % trade.length].item,
+      if (_proposal.cash > 0 && _proposal.creatorId != widget.currentUserId)
+        '${_proposal.cash} EGP',
+    ].join(' and ');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -128,7 +194,59 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
     );
     if (confirmed != true || !mounted) return;
     await _save(() => widget.repository.confirmReceived(_proposal.id),
-        'Receipt confirmed.');
+        'Marked as done.');
+  }
+
+  Future<void> _openChat(Community community) async {
+    final trade = _proposal.participants;
+    String nameOf(String userId) {
+      final index = trade.indexWhere((p) => p.userId == userId);
+      return trade[index].name ?? 'Trader ${index + 1}';
+    }
+
+    final markDone = await Navigator.of(context).push(MaterialPageRoute<bool>(
+      builder: (chat) => ChatScreen(
+        community: community,
+        proposalId: _proposal.id,
+        nameOf: nameOf,
+        readOnly: switch (_proposal.status) {
+          ProposalStatus.pending || ProposalStatus.agreed => null,
+          _ => 'This proposal is closed, so the chat is too.',
+        },
+        actions: [
+          if (_needsReceipt)
+            TextButton(
+              onPressed: () => Navigator.of(chat).pop(true),
+              child: const Text('Mark as done'),
+            ),
+          SafetyMenu(
+            community: community,
+            subjects: [
+              for (final trader in trade)
+                if (trader.userId != widget.currentUserId)
+                  (
+                    userId: trader.userId,
+                    name: nameOf(trader.userId),
+                    label: 'Owner of ${trader.item}',
+                    listingId: null,
+                    proposalId: _proposal.id,
+                  ),
+            ],
+            onBlocked: () => Navigator.of(chat).pop(),
+          ),
+        ],
+      ),
+    ));
+    if (!mounted) return;
+    if (markDone == true) return _confirmReceived();
+    // Someone may have answered meanwhile, and a block closes the proposal.
+    try {
+      final proposals = await widget.repository.list();
+      final updated = proposals.firstWhere((p) => p.id == _proposal.id);
+      if (mounted && !_busy) setState(() => _proposal = updated);
+    } catch (_) {
+      // Any answer is checked by the database, so an old screen is safe.
+    }
   }
 
   Future<void> _reload() async {
@@ -161,11 +279,15 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final agreed = _proposal.status == ProposalStatus.agreed;
+    final trade = _proposal.participants;
+    final done = trade.where((p) => p.receivedAt != null).length;
     final reason = _proposal.statusReason ??
         (_proposal.isCompleted
             ? 'Everyone has their item.'
             : agreed
-                ? 'Swap the items, then confirm you received yours.'
+                ? '$done of ${trade.length} done. ${_needsReceipt ? 'Swap the '
+                    'items, then mark your side as done.' : 'Waiting for the '
+                    'others.'}'
                 : null);
     final needsAnswer = _proposal.needsResponseFrom(widget.currentUserId);
     final style = statusStyle(theme.colorScheme, _proposal.status,
@@ -203,11 +325,34 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          if (_proposal.cash > 0) ...[
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.payments_outlined),
+                title: Text(cashLabel(_proposal, widget.currentUserId)),
+                subtitle: _proposal.cashRequested
+                    ? Text(_proposal.creatorId == widget.currentUserId
+                        ? 'The other trader asked for this amount.'
+                        : 'You asked for this amount.')
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           TransferList(
             participants: _proposal.participants,
             currentUserId: widget.currentUserId,
             status: _proposal.status,
           ),
+          if (widget.community case final community?) ...[
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _openChat(community),
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('Chat'),
+            ),
+          ],
           if (agreed) ...[
             const SizedBox(height: 16),
             HandoverSection(
@@ -232,6 +377,11 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
                     onPressed: _busy ? null : _accept,
                     child: const Text('Accept'),
                   ),
+                  if (_proposal.canRequestCash(widget.currentUserId))
+                    OutlinedButton(
+                      onPressed: _busy ? null : _requestCash,
+                      child: const Text('Ask for cash'),
+                    ),
                   OutlinedButton(
                     onPressed: _busy ? null : _confirmDecline,
                     child: const Text('Decline'),
@@ -239,7 +389,7 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
                 ] else if (_canAct)
                   FilledButton(
                     onPressed: _busy ? null : _confirmReceived,
-                    child: const Text('I received my item'),
+                    child: const Text('Mark as done'),
                   ),
               ],
             )
@@ -250,7 +400,7 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
 
 String statusLabel(Proposal proposal) => switch (proposal.status) {
       ProposalStatus.pending => 'Pending',
-      ProposalStatus.agreed => proposal.isCompleted ? 'Completed' : 'Agreed',
+      ProposalStatus.agreed => proposal.isCompleted ? 'Done' : 'Agreed',
       ProposalStatus.declined => 'Declined',
       ProposalStatus.expired => 'Expired',
     };

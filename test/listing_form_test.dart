@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,7 @@ void main() {
     int picked = 1,
     Future<String> Function(Uint8List)? onUpload,
     PickPhotos? pick,
+    List<String> areas = const [],
   }) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -25,6 +27,7 @@ void main() {
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<bool>(
             builder: (_) => ListingFormScreen(
               listing: listing,
+              areas: areas,
               onSave: onSave,
               onUpload: onUpload ?? (bytes) async => 'photo-${bytes.single}',
               pick: pick ??
@@ -109,6 +112,7 @@ void main() {
       'description': 'Two years old, works well',
       'photos': ['photo-0', 'photo-1'],
       'area': 'Maadi',
+      'destination': null,
       'faults': '',
       'specs': {'Lens': 'My Lens'},
       'included': ['Charger'],
@@ -117,6 +121,29 @@ void main() {
       'want_min_condition': 'like_new',
     });
     expect(find.byType(ListingFormScreen), findsNothing);
+  });
+
+  testWidgets('a listed place can be picked as the destination',
+      (tester) async {
+    ListingDraft? saved;
+    await openForm(tester, (draft) async => saved = draft,
+        areas: ['Dokki', 'Maadi']);
+    await fill(tester);
+    await openStep(tester, 'Details');
+    final going = field('Where you are going (optional)');
+    await tester.enterText(going, 'x');
+    await openStep(tester, 'Review');
+    expect(find.text('Enter at least 2 characters'), findsOneWidget);
+    await tester.enterText(going, 'dok');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dokki'));
+    await openStep(tester, 'Review');
+    expect(find.text('Cameras · Like new · Maadi, going to Dokki'),
+        findsOneWidget);
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    expect(saved!.details.area, 'Maadi');
+    expect(saved!.details.destination, 'Dokki');
   });
 
   testWidgets('"Other" needs a wanted item, and it must differ',
@@ -284,6 +311,19 @@ void main() {
   test('every category fits the wanted text', () {
     for (final category in itemCategories.values) {
       expect(category.any.length, lessThanOrEqualTo(80));
+      expect(itemGroups, contains(category.group));
+    }
+  });
+
+  test('the database accepts exactly these categories', () {
+    final sql = File('supabase/migrations/20261230000000_open_offers.sql')
+        .readAsStringSync();
+    for (final column in ['category', 'want_category']) {
+      final list = RegExp('check \\($column in \\(([^)]*)\\)')
+          .firstMatch(sql)!
+          .group(1)!;
+      expect(RegExp("'([^']*)'").allMatches(list).map((m) => m.group(1)),
+          unorderedEquals(itemCategories.keys));
     }
   });
 }

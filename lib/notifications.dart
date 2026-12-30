@@ -8,6 +8,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Lets a message show a SnackBar while the app is open.
 final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
+/// The proposal whose chat is on screen, which already shows new messages.
+String? openChat;
+
 /// Saves this phone's token for whoever is signed in.
 Future<void> startNotifications(SupabaseClient client) async {
   try {
@@ -32,7 +35,9 @@ Future<void> startNotifications(SupabaseClient client) async {
     // Android shows nothing by itself while the app is open.
     FirebaseMessaging.onMessage.listen((message) {
       final body = message.notification?.body;
-      if (body != null) {
+      final shown =
+          openChat != null && message.data['proposal_id'] == openChat;
+      if (body != null && !shown) {
         messengerKey.currentState?.showSnackBar(SnackBar(content: Text(body)));
       }
     });
