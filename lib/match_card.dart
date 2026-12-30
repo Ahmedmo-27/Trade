@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'community.dart';
 import 'proposals/proposal.dart';
 import 'proposals/transfer_list.dart';
 
@@ -10,11 +11,15 @@ class MatchCard extends StatelessWidget {
     required this.trade,
     required this.currentUserId,
     required this.onReview,
+    this.community,
   });
 
   final List<TradeParticipant> trade;
   final String currentUserId;
   final VoidCallback onReview;
+
+  /// Looks up the traders' names. Null shows their positions instead.
+  final Community? community;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +65,7 @@ class MatchCard extends StatelessWidget {
               TransferList(
                 participants: trade,
                 currentUserId: currentUserId,
+                community: community,
                 opensItems: false,
               ),
             ],

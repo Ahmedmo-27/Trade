@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../brand_widgets.dart';
+import '../community.dart';
 import '../listing_detail_screen.dart';
 import 'proposal.dart';
 
@@ -12,6 +14,7 @@ class TransferList extends StatelessWidget {
     required this.participants,
     required this.currentUserId,
     this.status,
+    this.community,
     this.opensItems = true,
   });
 
@@ -21,20 +24,37 @@ class TransferList extends StatelessWidget {
   /// Null before the trade is proposed, when there are no decisions to show.
   final ProposalStatus? status;
 
+  /// Looks up the traders' names. Null shows their positions instead.
+  final Community? community;
+
   /// Whether tapping a transfer shows its item. Off where a tap means something
   /// else.
   final bool opensItems;
 
-  String _name(int index) => participants[index].name ?? 'Trader ${index + 1}';
-
   @override
   Widget build(BuildContext context) {
+    final community = this.community;
+    if (community == null) return _list(context, (_) => null);
+    return Consumer(
+      builder: (context, ref, _) => _list(context,
+          (id) => ref.watch(traderProvider((community, id))).value?.name),
+    );
+  }
+
+  Widget _list(BuildContext context, String? Function(String userId) find) {
+    // Not looked up for the user, who is always "you".
+    final names = [
+      for (final (index, trader) in participants.indexed)
+        trader.userId == currentUserId
+            ? 'You'
+            : find(trader.userId) ?? trader.name ?? 'Trader ${index + 1}',
+    ];
     final theme = Theme.of(context);
     return Column(
       children: [
         for (final (index, giver) in participants.indexed)
-          _transfer(
-              context, index, giver, (index + 1) % participants.length, theme),
+          _transfer(context, index, giver, (index + 1) % participants.length,
+              names, theme),
       ],
     );
   }
@@ -51,6 +71,7 @@ class TransferList extends StatelessWidget {
     int index,
     TradeParticipant giver,
     int next,
+    List<String> names,
     ThemeData theme,
   ) {
     final colors = theme.colorScheme;
@@ -99,7 +120,7 @@ class TransferList extends StatelessWidget {
                     children: [
                       Text.rich(
                         TextSpan(
-                          text: gives ? 'You give ' : '${_name(index)} gives ',
+                          text: gives ? 'You give ' : '${names[index]} gives ',
                           children: [
                             TextSpan(
                               text: giver.item,
@@ -107,7 +128,7 @@ class TransferList extends StatelessWidget {
                                   const TextStyle(fontWeight: FontWeight.w800),
                             ),
                             TextSpan(
-                                text: ' to ${receives ? 'you' : _name(next)}'),
+                                text: ' to ${receives ? 'you' : names[next]}'),
                           ],
                         ),
                         style: theme.textTheme.bodyLarge,
@@ -127,7 +148,7 @@ class TransferList extends StatelessWidget {
                                 size: 16, color: colors.onSurfaceVariant),
                             Expanded(
                               child: Text(
-                                '${gives ? 'You' : _name(index)}: '
+                                '${names[index]}: '
                                 '${_decisionLabel(giver.decision)}',
                                 style: theme.textTheme.bodyMedium
                                     ?.copyWith(color: colors.onSurfaceVariant),

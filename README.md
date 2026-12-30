@@ -2,13 +2,13 @@
 
 The app talks only to the Node server in server/. The server keeps its data in Supabase: the database, the accounts and the photos.
 
-The shared Trade project already has the migrations up to 20261231120000_trade_cash.sql. 20261231200000_photo_storage.sql is new: run it there once. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
+The shared Trade project already has the migrations up to 20261231120000_trade_cash.sql. 20261231200000_photo_storage.sql and 20261231230000_trader_profiles.sql are newer: run each there once if it has not been run. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
 
 This source package builds on GITODE/mobile-devolpment-project commit 8df8916. It includes the Android wrapper from the local Flutter SDK. Keep the generated project files as supplied.
 
 ## Test database
 
-Use a new Supabase test project with email authentication enabled. In SQL Editor run the files in supabase/migrations in name order: 20261216000000_listings.sql, 20261217200000_proposals.sql, 20261229210000_listing_details.sql, 20261229230000_listing_specs.sql, 20261230000000_open_offers.sql, 20261230120000_listing_destination.sql, 20261230180000_guest_browsing.sql, 20261231000000_community.sql, 20261231120000_trade_cash.sql, then 20261231200000_photo_storage.sql. The first two are fresh-install migrations. The later ones only add to them and keep existing listings and proposals. If tables already exist, stop and compare them first. Never install the old stand-in schema or reset a shared database.
+Use a new Supabase test project with email authentication enabled. In SQL Editor run the files in supabase/migrations in name order: 20261216000000_listings.sql, 20261217200000_proposals.sql, 20261229210000_listing_details.sql, 20261229230000_listing_specs.sql, 20261230000000_open_offers.sql, 20261230120000_listing_destination.sql, 20261230180000_guest_browsing.sql, 20261231000000_community.sql, 20261231120000_trade_cash.sql, 20261231200000_photo_storage.sql, then 20261231230000_trader_profiles.sql. The first two are fresh-install migrations. The later ones only add to them and keep existing listings and proposals. If tables already exist, stop and compare them first. Never install the old stand-in schema or reset a shared database.
 
 ## Windows and Android
 

@@ -97,6 +97,7 @@ test('respond forwards the proposal and the decision', async () => {
 test('bad requests never reach Supabase', async () => {
   for (const [method, path] of [
     ['POST', '/proposals'], ['GET', '/proposals'], ['POST', '/listings'], ['GET', '/contacts'],
+    ['GET', `/traders/${id}`], ['GET', `/traders/${id}/listings`],
     ['GET', '/reports'], ['POST', '/photos'], ['PUT', '/auth/user'], ['DELETE', `/favorites/${id}`],
   ]) assert.equal((await send(method, path, undefined, {})).status, 401, `${method} ${path}`);
   assert.equal((await post('/proposals', '{')).status, 400);
@@ -112,6 +113,19 @@ test('bad requests never reach Supabase', async () => {
   assert.equal((await send('PATCH', `/listings/${id}?version=1%26status=eq.x`, {})).status, 400);
   assert.equal((await send('PATCH', `/listings/${id}`, {})).status, 400);
   assert.equal(calls.length, 0);
+});
+
+test('a trader profile and their active listings are read as the caller', async () => {
+  reply = [200, { id, name: 'Sara', photo: null, reports: 1 }];
+  assert.deepEqual(await (await send('GET', `/traders/${id}`)).json(), reply[1]);
+  assert.equal(calls[0].path, '/rest/v1/rpc/trader_profile');
+  assert.deepEqual(calls[0].body, { trader: id });
+  assert.equal(calls[0].headers.authorization, `Bearer ${token}`);
+  reply = [200, []];
+  assert.equal((await send('GET', `/traders/${id}/listings`)).status, 200);
+  assert.match(calls[1].path, new RegExp(`owner_id=eq.${id}&status=eq.active`));
+  reply = [200, null];
+  assert.equal((await send('GET', `/traders/${id}`)).status, 404);
 });
 
 test('Supabase errors keep their status and code', async () => {

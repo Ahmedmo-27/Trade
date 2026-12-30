@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'
-    show LengthLimitingTextInputFormatter;
+import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
 
 import 'api.dart';
 import 'brand_widgets.dart';
@@ -118,8 +117,7 @@ class Login extends StatefulWidget {
 
   /// Why the user has to sign in.
   final String message;
-  final Future<bool> Function(
-          String email, String password, NewTrader? trader)?
+  final Future<bool> Function(String email, String password, NewTrader? trader)?
       authenticate;
   @override
   State<Login> createState() => _LoginState();
@@ -246,12 +244,14 @@ class _LoginState extends State<Login> {
     final address = await Navigator.push<String>(
       context,
       MaterialPageRoute<String>(
-        builder: (_) => Login(register: true, authenticate: widget.authenticate),
+        builder: (_) =>
+            Login(register: true, authenticate: widget.authenticate),
       ),
     );
     if (!mounted || address == null) return;
     email.text = address;
-    setState(() => message = 'Check your email for confirmation, then sign in.');
+    setState(
+        () => message = 'Check your email for confirmation, then sign in.');
   }
 
   @override
@@ -349,8 +349,9 @@ class _LoginState extends State<Login> {
                           autofillHints: const [AutofillHints.telephoneNumber],
                           decoration: const InputDecoration(
                             labelText: 'Mobile number (WhatsApp)',
-                            helperText: 'Traders see your name and number only '
-                                'after everyone accepts a trade.',
+                            helperText: 'Other traders see your name. They see '
+                                'your number only after everyone accepts a '
+                                'trade.',
                             helperMaxLines: 3,
                             errorMaxLines: 3,
                             prefixIcon: Icon(Icons.phone_outlined),
@@ -398,7 +399,9 @@ class _LoginState extends State<Login> {
                       ),
                       TextButton(
                         onPressed: busy ? null : switchMode,
-                        child: Text(register ? 'Back to sign in' : 'Create a Trade account'),
+                        child: Text(register
+                            ? 'Back to sign in'
+                            : 'Create a Trade account'),
                       ),
                     ],
                   ),

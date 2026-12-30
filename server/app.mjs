@@ -221,6 +221,15 @@ export function createApp(supabaseUrl, publishableKey, { push } = {}) {
         { body: { proposal_id: params[0], body }, ...row }))[0]];
     }],
 
+    ['GET', `/traders/${ID}`, async ({ token, params }) => {
+      const profile = await rpc(token, 'trader_profile', { trader: params[0] });
+      if (!profile) throw new HttpError(404, 'Trader not found');
+      return profile;
+    }],
+    // Row-level security leaves out the listings of blocked traders.
+    ['GET', `/traders/${ID}/listings`, ({ token, params }) => rest(token, 'GET',
+      `app_listings?select=*&owner_id=eq.${params[0]}&status=eq.active&order=created_at.desc,id.desc`)],
+
     ['GET', '/contacts', ({ token }) => rest(token, 'GET', 'trader_contacts?select=*')],
     ['PUT', '/contacts', async ({ token, json }) => {
       const { name, phone } = await json();

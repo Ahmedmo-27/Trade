@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../community.dart';
+import '../trader.dart';
 import 'proposal.dart';
 import 'proposal_detail_screen.dart';
 import 'proposal_repository.dart';
@@ -23,7 +24,7 @@ class ProposalPreviewScreen extends StatefulWidget {
   final String currentUserId;
   final ProposalRepository repository;
 
-  /// Null hides the chat.
+  /// Null hides the chat and the traders' profiles.
   final Community? community;
 
   @override
@@ -90,7 +91,18 @@ class _ProposalPreviewScreenState extends State<ProposalPreviewScreen> {
           TransferList(
             participants: widget.participants,
             currentUserId: widget.currentUserId,
+            community: widget.community,
           ),
+          if (widget.community case final community?)
+            for (final (index, trader) in widget.participants.indexed)
+              if (trader.userId != widget.currentUserId) ...[
+                const SizedBox(height: 8),
+                TraderTile(
+                  community: community,
+                  userId: trader.userId,
+                  fallback: trader.name ?? 'Trader ${index + 1}',
+                ),
+              ],
           const SizedBox(height: 16),
           if (widget.participants.length == 2) ...[
             CashField(

@@ -28,11 +28,11 @@ String? whatsAppNumber(String phone) {
   return valid.hasMatch(digits) ? digits : null;
 }
 
-String? validateMobile(String? value) => whatsAppNumber(value?.trim() ?? '') ==
-        null
-    ? 'Enter a mobile number, like 01012345678. Start with + if it is not '
-        'Egyptian.'
-    : null;
+String? validateMobile(String? value) =>
+    whatsAppNumber(value?.trim() ?? '') == null
+        ? 'Enter a mobile number, like 01012345678. Start with + if it is not '
+            'Egyptian.'
+        : null;
 
 /// Asks for a name and mobile number unless usable ones are already saved. Returns
 /// false if the user cancels. A trade nobody can arrange is no use, so call
@@ -111,8 +111,8 @@ class _ContactDialogState extends State<_ContactDialog> {
               mainAxisSize: MainAxisSize.min,
               spacing: 12,
               children: [
-                const Text('Only the traders in a trade see these, and only '
-                    'after everyone has accepted it.'),
+                const Text('Other traders see your name. Only the traders in '
+                    'a trade see your number, after everyone has accepted it.'),
                 TextFormField(
                   enabled: !_saving,
                   decoration: const InputDecoration(labelText: 'First name'),

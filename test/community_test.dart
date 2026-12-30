@@ -89,6 +89,7 @@ void main() {
     await openMarket(tester);
     await tap(tester, find.text(guitar).first);
     expect(find.byTooltip('Report or block'), findsNothing);
+    expect(find.text('View profile'), findsNothing);
     await tap(tester, find.byTooltip('Save'));
     expect(find.text('Sign in to save items.'), findsOneWidget);
     expect(community.saved, isEmpty);
@@ -110,6 +111,21 @@ void main() {
         ('mohamed', 'l1', null));
     expect((reason, details), ('Scam or fraud', 'Asked for money'));
     expect(find.textContaining('Report sent'), findsOneWidget);
+  });
+
+  testWidgets('a sent report shows on the open listing', (tester) async {
+    community.profiles = {'mohamed': const TraderProfile(name: 'Mohamed')};
+    await openMarket(tester);
+    await tap(tester, find.text(guitar).first);
+    expect(find.text('View profile'), findsOneWidget);
+    await menu(tester, 'Report Mohamed');
+    await tap(tester, find.byType(DropdownButtonFormField<String>));
+    await tap(tester, find.text('Scam or fraud').last);
+    community.profiles = {
+      'mohamed': const TraderProfile(name: 'Mohamed', reports: 1)
+    };
+    await tap(tester, find.text('Send report'));
+    expect(find.text('Reported by 1 trader'), findsOneWidget);
   });
 
   testWidgets('blocking from a listing asks first, then leaves it',
@@ -152,6 +168,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Yes'), findsOneWidget);
     expect(find.textContaining('Mohamed ·'), findsOneWidget);
+  });
+
+  // The server sends no names with a trade, unlike directTrade.
+  Proposal unnamed() => proposalOf([
+        for (final p in directTrade)
+          TradeParticipant(
+              userId: p.userId,
+              listingId: p.listingId,
+              listingVersion: p.listingVersion,
+              item: p.item),
+      ]);
+
+  testWidgets('chat shows the real name and opens the profile', (tester) async {
+    community
+      ..history = [ChatMessage(1, 'mohamed', 'Hi', DateTime.now())]
+      ..profiles = {
+        'mohamed': const TraderProfile(name: 'Mohamed Ali', reports: 2)
+      }
+      ..traderListings = [
+        const Listing('l1', 'mohamed', 'Guitar', 'Any car', 1, 'active'),
+        const Listing('l5', 'sara', 'Bike', 'Any car', 1, 'active'),
+      ];
+    await openTrade(tester, unnamed());
+    expect(find.text('Mohamed Ali gives Guitar to you'), findsOneWidget);
+    expect(find.text('Reported by 2 traders'), findsOneWidget);
+    await tap(tester, find.text('Chat'));
+    expect(find.textContaining('Mohamed Ali ·'), findsOneWidget);
+    await tap(tester, find.byTooltip("View Mohamed Ali's profile"));
+    expect(find.text('Trader profile'), findsOneWidget);
+    expect(find.text('Reported by 2 traders'), findsOneWidget);
+    expect(find.text('Bike'), findsNothing);
+    await tap(tester, find.text('Guitar'));
+    expect(find.text('Item details'), findsOneWidget);
+  });
+
+  testWidgets('a trade still works when names do not load', (tester) async {
+    community.history = [ChatMessage(1, 'mohamed', 'Hi', DateTime.now())];
+    await openTrade(tester, unnamed());
+    await tap(tester, find.text('Chat'));
+    expect(find.textContaining('Trader 2 ·'), findsOneWidget);
+    await tap(tester, find.byTooltip("View Trader 2's profile"));
+    expect(find.text('Could not load this profile'), findsOneWidget);
+    community.profiles = {'mohamed': const TraderProfile(name: 'Mohamed')};
+    await tap(tester, find.text('Try again'));
+    expect(find.text('Mohamed'), findsOneWidget);
+    expect(find.text('No reports'), findsOneWidget);
+    expect(find.text('No active listings.'), findsOneWidget);
+  });
+
+  testWidgets('blocking from a listing opened on a profile leaves both',
+      (tester) async {
+    community
+      ..profiles = {'mohamed': const TraderProfile(name: 'Mohamed')}
+      ..traderListings = [
+        const Listing('l1', 'mohamed', guitar, 'Any car', 1, 'active'),
+      ];
+    await openMarket(tester);
+    await tap(tester, find.text(guitar).first);
+    await tap(tester, find.text('View profile'));
+    await tap(tester, find.text(guitar));
+    expect(find.text('Offer a trade'), findsOneWidget);
+    await menu(tester, 'Block Mohamed');
+    await tap(tester, find.text('Block'));
+    expect(find.text('Item details'), findsNothing);
+    expect(find.text('Trader profile'), findsNothing);
   });
 
   testWidgets('a message that was not sent stays in the field', (tester) async {

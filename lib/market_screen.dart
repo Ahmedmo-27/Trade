@@ -17,6 +17,7 @@ import 'proposals/proposal.dart';
 import 'proposals/proposal_preview_screen.dart';
 import 'proposals/proposal_repository.dart';
 import 'safety.dart';
+import 'trader.dart';
 
 enum _Show { all, saved, mine }
 
@@ -157,17 +158,26 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
 
   void openDetails(Listing row) {
     final community = widget.community;
+    final canAct = !isGuest && row.owner != widget.store.userId;
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => ListingDetailScreen(
         item: row.have,
         details: row.details,
         wants: row.wantSummary,
+        owner: community != null && canAct
+            ? TraderTile(
+                community: community,
+                userId: row.owner,
+                fallback: 'Trader',
+                onOpen: openDetails,
+              )
+            : null,
         onOffer: row.owner == widget.store.userId || row.status != 'active'
             ? null
             : () => offer(row.id),
         actions: [
           if (heart(row) case final heart?) heart,
-          if (community != null && !isGuest && row.owner != widget.store.userId)
+          if (community != null && canAct)
             SafetyMenu(
               community: community,
               subjects: [
@@ -180,7 +190,8 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
                 ),
               ],
               onBlocked: () {
-                Navigator.of(context).pop();
+                // The owner's profile may be open underneath too.
+                Navigator.of(context).popUntil((route) => route.isFirst);
                 refresh();
               },
             ),
@@ -333,6 +344,7 @@ class _MarketScreenState extends ConsumerState<MarketScreen> {
         final trade = trades[index];
         return MatchCard(
           trade: trade,
+          community: widget.community,
           currentUserId: widget.store.userId,
           onReview: () => preview(trade),
         );

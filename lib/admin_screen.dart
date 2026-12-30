@@ -113,6 +113,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                           : id == report.reporterId
                               ? 'Reporter'
                               : 'Other trader',
+                      showProfiles: false,
                       readOnly: 'You are reading this as an admin.',
                     )),
                     child: const Text('Read chat'),
