@@ -32,7 +32,17 @@ Never commit or share the private key file.
 In the SQL Editor run `supabase/webhook.sql` once. It creates the secret and a trigger that calls
 `notify-proposal` for each new pending row in `app_proposal_participants`.
 
-## 7. Try it
+## 7. Chat messages
+Run `supabase/migrations/20261231000000_community.sql`, then deploy the function again (step 5).
+If `supabase/webhook.sql` has already run in this project, run only its statement
+`create trigger notify_message`. Running the whole file again fails, because the secret exists.
+
+## 8. Requests for cash
+Run `supabase/migrations/20261231120000_trade_cash.sql`, then deploy the function again (step 5).
+If `supabase/webhook.sql` has already run in this project, run only its last statement,
+`create trigger notify_cash_request`.
+
+## 9. Try it
 Needs an Android phone, or an emulator with Google Play. Sign in as user B on it and allow
 notifications, then close the app. As user A on another device, send an offer that includes B's item.
 

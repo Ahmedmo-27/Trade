@@ -36,6 +36,12 @@ Deno.serve((request) =>
       if (error) throw error;
       return data.map((row) => row.token);
     },
+    findOthers: async (proposalId: string, senderId: string) => {
+      const { data, error } = await db.from('app_proposal_participants').select('user_id')
+        .eq('proposal_id', proposalId).neq('user_id', senderId);
+      if (error) throw error;
+      return data.map((row) => row.user_id);
+    },
     send,
     removeToken: async (token: string) => {
       await db.from('device_tokens').delete().eq('token', token);

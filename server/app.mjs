@@ -64,9 +64,14 @@ export function createApp(supabaseUrl, publishableKey) {
     if (!Array.isArray(body?.listing_ids) || !Array.isArray(body.versions)) {
       return [400, { error: 'listing_ids and versions must be lists' }];
     }
+    if (body.cash !== undefined && !Number.isInteger(body.cash)) {
+      return [400, { error: 'cash must be a whole number' }];
+    }
     return callAsUser(token, 'create_proposal', {
       listing_ids: body.listing_ids,
       versions: body.versions,
+      // Undefined is left out of the JSON, so plain offers are unchanged.
+      cash: body.cash,
     });
   }
 

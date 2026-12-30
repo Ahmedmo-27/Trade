@@ -161,13 +161,16 @@ test('a second vote is rejected, also when both arrive together', async () => {
   assert.equal((await respond(a, proposal, false)).status, 409);
 });
 
+test('a direct offer does not have to match', async () => {
+  await proposed(a, [await list(a, x, y), await list(b, z, y)]);
+});
+
 test('invalid trades are rejected', async () => {
   const pair = await directPair();
   const stale = { ...pair[0], version: pair[0].version + 1 };
   assert.equal((await propose(a, [stale, pair[1]])).status, 409);
   assert.equal((await propose(a, [pair[0]])).status, 400);
   assert.equal((await propose(a, [pair[0], pair[0]])).status, 400);
-  assert.equal((await propose(a, [pair[0], await list(b, z, x)])).status, 409);
   assert.equal((await propose(a, [await list(a, y, x), pair[0]])).status, 400);
 });
 

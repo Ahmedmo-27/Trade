@@ -58,6 +58,11 @@ test('create forwards ordered listings as the signed-in user', async () => {
   assert.deepEqual(calls[0].body, trade);
 });
 
+test('create forwards extra cash', async () => {
+  assert.equal((await post('/proposals', { ...trade, cash: 500 })).status, 200);
+  assert.deepEqual(calls[0].body, { ...trade, cash: 500 });
+});
+
 test('simultaneous callers keep their own tokens', async () => {
   const tokens = ['Bearer one', 'Bearer two', 'Bearer three'];
   await Promise.all(tokens.map((Authorization) =>
@@ -77,6 +82,7 @@ test('bad requests never reach Supabase', async () => {
   assert.equal((await post('/proposals', '{')).status, 400);
   assert.equal((await post('/proposals', 'null')).status, 400);
   assert.equal((await post('/proposals/p1/respond', { accept: 'false' })).status, 400);
+  assert.equal((await post('/proposals', { ...trade, cash: '500' })).status, 400);
   assert.equal((await post('/proposals', 'x'.repeat(200_000))).status, 413);
   assert.equal((await post('/other', {})).status, 404);
   assert.equal(calls.length, 0);
