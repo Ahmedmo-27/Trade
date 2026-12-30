@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+import 'package:trade/api.dart';
 import 'package:trade/account.dart';
 import 'package:trade/main.dart';
 import 'package:trade/proposals/proposal.dart';
@@ -128,7 +128,7 @@ void main() {
           pendingEmail: 'next@example.com',
           onChangeLogin: (current, {email, password}) async {
             if (current == 'wrong') {
-              throw const AuthException('Your current password is wrong');
+              throw const ApiException('Your current password is wrong');
             }
             changes.add((current, email, password));
             return email == null;

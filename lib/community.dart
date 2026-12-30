@@ -1,6 +1,8 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'api.dart';
 import 'listing.dart';
 import 'proposals/proposal_repository.dart';
 
@@ -124,35 +126,38 @@ final messagesProvider = StreamProvider.autoDispose
   retry: _noRetry,
 );
 
-class SupabaseCommunity implements Community {
-  SupabaseCommunity(this._client, this.userId);
+class ApiCommunity implements Community {
+  ApiCommunity(this._api, this.userId);
 
-  static const _timeout = Duration(seconds: 15);
+  /// How often an open chat looks for new messages.
+  static const _chatInterval = Duration(seconds: 3);
 
-  final SupabaseClient _client;
+  /// The proposal whose chat just got a message from this phone.
+  static final _sent = StreamController<String>.broadcast();
+
+  final Api _api;
   @override
   final String userId;
 
-  // A session refresh builds a new one, which must not restart an open chat.
+  // A profile change builds a new one, which must not restart an open chat.
   @override
   bool operator ==(Object other) =>
-      other is SupabaseCommunity &&
-      other._client == _client &&
-      other.userId == userId;
+      other is ApiCommunity && other._api == _api && other.userId == userId;
 
   @override
-  int get hashCode => Object.hash(_client, userId);
+  int get hashCode => Object.hash(_api, userId);
 
   bool get _isGuest => userId.isEmpty;
 
-  /// Runs a database function and keeps the messages it wrote for the user.
-  Future<void> _call(String function, Map<String, Object?> params) async {
+  Future<List<Map<String, dynamic>>> _rows(String path) async =>
+      (await _api.call('GET', path) as List).cast<Map<String, dynamic>>();
+
+  /// Keeps the messages that the database wrote for the user.
+  Future<void> _post(String path, Map<String, Object?> body) async {
     try {
-      await _client.rpc(function, params: params).timeout(_timeout);
-    } on PostgrestException catch (error) {
-      if (error.code?.startsWith('PT') == true) {
-        throw ProposalException(error.message);
-      }
+      await _api.call('POST', path, body: body);
+    } on ApiException catch (error) {
+      if (error.isForUser) throw ProposalException(error.message);
       rethrow;
     }
   }
@@ -160,51 +165,31 @@ class SupabaseCommunity implements Community {
   @override
   Future<Set<String>> favorites() async {
     if (_isGuest) return {};
-    final rows = await _client
-        .from('favorites')
-        .select('listing_id')
-        .timeout(_timeout);
-    return {for (final row in rows) row['listing_id'] as String};
-  }
-
-  @override
-  Future<void> setFavorite(String listingId, bool saved) async {
-    final table = _client.from('favorites');
-    if (saved) {
-      await table.upsert({'listing_id': listingId},
-          ignoreDuplicates: true).timeout(_timeout);
-    } else {
-      await table.delete().eq('listing_id', listingId).timeout(_timeout);
-    }
-  }
-
-  @override
-  Future<Map<String, String>> blocked() async {
-    final rows = await _client
-        .from('blocked_users')
-        .select('blocked_id, label')
-        .order('created_at')
-        .timeout(_timeout);
     return {
-      for (final row in rows)
-        row['blocked_id'] as String: row['label'] as String,
+      for (final row in await _rows('/favorites')) row['listing_id'] as String
     };
   }
 
   @override
-  Future<void> block(Subject subject) => _call(
-      'block_trader', {'other': subject.userId, 'label': subject.label});
+  Future<void> setFavorite(String listingId, bool saved) =>
+      _api.call(saved ? 'PUT' : 'DELETE', '/favorites/$listingId');
 
   @override
-  Future<void> unblock(String userId) => _client
-      .from('blocked_users')
-      .delete()
-      .eq('blocked_id', userId)
-      .timeout(_timeout);
+  Future<Map<String, String>> blocked() async => {
+        for (final row in await _rows('/blocks'))
+          row['blocked_id'] as String: row['label'] as String,
+      };
+
+  @override
+  Future<void> block(Subject subject) =>
+      _post('/blocks', {'other': subject.userId, 'label': subject.label});
+
+  @override
+  Future<void> unblock(String userId) => _api.call('DELETE', '/blocks/$userId');
 
   @override
   Future<void> report(Subject subject, String reason, String details) =>
-      _call('report_trader', {
+      _post('/reports', {
         'other': subject.userId,
         'reason': reason,
         'details': details,
@@ -214,40 +199,74 @@ class SupabaseCommunity implements Community {
 
   @override
   Future<bool> isAdmin() async =>
-      await _client.rpc('is_admin').timeout(_timeout) as bool;
+      (await _api.call('GET', '/admin') as Map<String, dynamic>)['admin']
+          as bool;
 
   @override
-  Future<List<Report>> reports() async {
-    final rows = await _client
-        .from('reports')
-        .select('*, listing:app_listings(*)')
-        .eq('status', 'open')
-        .order('created_at', ascending: true)
-        .timeout(_timeout);
-    return rows.map(Report.fromJson).toList();
+  Future<List<Report>> reports() async =>
+      (await _rows('/reports')).map(Report.fromJson).toList();
+
+  @override
+  Future<void> review(String reportId, {required bool removeListing}) =>
+      _post('/reports/$reportId/review', {'remove_listing': removeListing});
+
+  // shortcut: asks every few seconds, use a WebSocket if chats get busy.
+  @override
+  Stream<List<ChatMessage>> messages(String proposalId) {
+    late final StreamController<List<ChatMessage>> chat;
+    Timer? timer;
+    StreamSubscription<String>? sent;
+    int? newest;
+    var loaded = false, busy = false, again = false;
+
+    Future<void> load() async {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      try {
+        final messages = (await _rows('/proposals/$proposalId/messages'))
+            .map(ChatMessage.fromJson)
+            .toList();
+        if (chat.isClosed) return;
+        // Messages never change, so the newest one tells whether any are new.
+        if (!loaded || messages.firstOrNull?.id != newest) chat.add(messages);
+        loaded = true;
+        newest = messages.firstOrNull?.id;
+      } catch (error, stack) {
+        // Once a chat is on screen, one lost connection must not replace it.
+        if (!loaded && !chat.isClosed) chat.addError(error, stack);
+      } finally {
+        busy = false;
+      }
+      if (again && !chat.isClosed) {
+        again = false;
+        await load();
+      }
+    }
+
+    chat = StreamController(
+      onListen: () {
+        timer = Timer.periodic(_chatInterval, (_) => load());
+        sent = _sent.stream.where((id) => id == proposalId).listen((_) => load());
+        load();
+      },
+      onCancel: () {
+        timer?.cancel();
+        sent?.cancel();
+        chat.close();
+      },
+    );
+    return chat.stream;
   }
-
-  @override
-  Future<void> review(String reportId, {required bool removeListing}) => _call(
-      'review_report',
-      {'report_id': reportId, 'remove_listing': removeListing});
-
-  // shortcut: only the latest 200 messages, add paging if chats grow longer.
-  @override
-  Stream<List<ChatMessage>> messages(String proposalId) => _client
-      .from('messages')
-      .stream(primaryKey: ['id'])
-      .eq('proposal_id', proposalId)
-      .order('id', ascending: false)
-      .limit(200)
-      .map((rows) => rows.map(ChatMessage.fromJson).toList());
 
   @override
   Future<void> send(String proposalId, String body) async {
     try {
-      await _client.from('messages').insert(
-          {'proposal_id': proposalId, 'body': body}).timeout(_timeout);
-    } on PostgrestException catch (error) {
+      await _api
+          .call('POST', '/proposals/$proposalId/messages', body: {'body': body});
+    } on ApiException catch (error) {
       // Row Level Security: the trade closed, or one of them blocked the other.
       if (error.code == '42501') {
         throw const ProposalException(
@@ -255,5 +274,6 @@ class SupabaseCommunity implements Community {
       }
       rethrow;
     }
+    _sent.add(proposalId);
   }
 }

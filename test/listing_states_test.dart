@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
+import 'package:trade/api.dart';
 import 'package:trade/listing.dart';
 import 'package:trade/listing_store.dart';
 import 'package:trade/market_screen.dart';
 import 'package:trade/proposals/proposal_repository.dart';
-import 'package:trade/proposals/supabase_proposal_repository.dart';
+import 'package:trade/proposals/api_proposal_repository.dart';
 
 import 'listing_form_helper.dart';
 import 'proposals/fake_proposal_repository.dart';
@@ -85,14 +85,13 @@ void main() {
 
   test('a session refresh keeps the loaded listings', () async {
     // Never connects: only equality is checked.
-    final client = SupabaseClient('http://localhost', 'key');
-    addTearDown(client.dispose);
+    final client = Api('http://localhost');
     expect(listingsProvider(ListingStore(client, 'ahmed')),
         listingsProvider(ListingStore(client, 'ahmed')));
     expect(listingsProvider(ListingStore(client, 'ahmed')),
         isNot(listingsProvider(ListingStore(client, 'sara'))));
-    expect(proposalsProvider(SupabaseProposalRepository(client)),
-        proposalsProvider(SupabaseProposalRepository(client)));
+    expect(proposalsProvider(ApiProposalRepository(client)),
+        proposalsProvider(ApiProposalRepository(client)));
   });
 
   testWidgets('switching tabs shows the shared rows, then new ones',

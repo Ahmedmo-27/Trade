@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+import 'package:trade/api.dart';
 import 'package:trade/login.dart';
 import 'package:trade/proposals/proposal_widgets.dart';
 
@@ -45,7 +45,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Login(
         authenticate: (_, __, ___) async =>
-            throw const AuthException('Invalid login credentials'),
+            throw const ApiException('Invalid login credentials'),
       ),
     ));
     await tester.enterText(find.byType(TextFormField).first, 'aly@example.com');
