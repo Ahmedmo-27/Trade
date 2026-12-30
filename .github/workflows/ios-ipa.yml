@@ -1,0 +1,44 @@
+# Builds an unsigned iPhone .ipa; xtool signs it when installing.
+name: iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-ipa]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write client.json
+        env:
+          CLIENT_JSON: ${{ secrets.CLIENT_JSON }}
+        run: |
+          printf '%s' "$CLIENT_JSON" > client.json
+          # Without these the app builds but only shows "Supabase settings are missing".
+          python3 -c 'import json; d = json.load(open("client.json")); assert d["SUPABASE_URL"] and d["SUPABASE_PUBLISHABLE_KEY"]' || {
+            echo "::error::Set the CLIENT_JSON secret to the contents of client.json (see README, iPhone)."
+            exit 1
+          }
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign --dart-define-from-file=client.json
+      - name: Package ipa
+        run: |
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry Trade.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Trade-ipa
+          path: Trade.ipa
+          if-no-files-found: error
+          retention-days: 7
