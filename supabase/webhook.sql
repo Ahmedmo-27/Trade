@@ -1,19 +1,20 @@
 -- Run once in the Supabase SQL Editor, after the migrations. Not in migrations/, because
--- it needs pg_net and Vault (the tool/db tests have neither) and holds one project's URL.
--- For another project, change the URL below.
+-- it needs pg_net and Vault (the tool/db tests have neither) and holds the Node server's
+-- address. For another server, change it below. Where this file has already run with an older
+-- address, run only the create function statement, as create or replace.
 create extension if not exists pg_net;
 
 select vault.create_secret(
   replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
   'notify_proposal_webhook_secret',
-  'Same value as the WEBHOOK_SECRET Edge Function secret'
+  'Same value as WEBHOOK_SECRET on the Node server'
 );
 
-create function public.notify_proposal() returns trigger
+create or replace function public.notify_proposal() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   perform net.http_post(
-    url := 'https://enlmejhtpyaaofwfjauo.supabase.co/functions/v1/notify-proposal',
+    url := 'https://trade-server.ahmed2303479.workers.dev/notifications',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'x-webhook-secret', (select decrypted_secret from vault.decrypted_secrets

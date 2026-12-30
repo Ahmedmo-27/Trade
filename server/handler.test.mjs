@@ -31,7 +31,7 @@ test('ordered preview ignores a supplied creator', async (t) => {
 test('invalid requests stop before calling the database', async (t) => {
   const rpc = t.mock.method(globalThis, 'fetch', async () => Response.json({}));
   assert.equal((await request('/proposals', {}, null))[0], 401);
-  assert.equal((await request('/proposals/p/respond', { accept: 'false' }))[0], 400);
+  assert.equal((await request('/proposals/22222222-2222-4222-8222-222222222222/respond', { accept: 'false' }))[0], 400);
   assert.equal(rpc.mock.callCount(), 0);
 });
 
@@ -39,15 +39,15 @@ test('concurrent decisions keep their own identities and handle conflicts', asyn
   const rpc = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ message: 'Expired', code: 'PT409' }, { status: 409 }));
   const results = await Promise.all(['bob', 'carol'].map(user =>
-    request('/proposals/p/respond', { accept: false }, user)));
+    request('/proposals/22222222-2222-4222-8222-222222222222/respond', { accept: false }, user)));
   assert.deepEqual(results[0], [409, { error: 'Expired', code: 'PT409' }]);
   assert.deepEqual(rpc.mock.calls.map(c => c.arguments[1].headers.Authorization).sort(),
     ['Bearer bob', 'Bearer carol']);
   assert.deepEqual(JSON.parse(rpc.mock.calls[0].arguments[1].body),
-    { proposal_id: 'p', accept: false });
+    { proposal_id: '22222222-2222-4222-8222-222222222222', accept: false });
 });
 
 test('upstream failures return a gateway error', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
-  assert.equal((await request('/proposals/p/respond', { accept: true }))[0], 502);
+  assert.equal((await request('/proposals/22222222-2222-4222-8222-222222222222/respond', { accept: true }))[0], 502);
 });

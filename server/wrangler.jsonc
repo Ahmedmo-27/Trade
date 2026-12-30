@@ -7,7 +7,7 @@
   "workers_dev": true,
   "vars": {
     "SUPABASE_URL": "https://enlmejhtpyaaofwfjauo.supabase.co",
-    // Publishable, so safe to commit: every APK embeds it. Never put the secret key here.
+    // Publishable, so safe to commit. Set the secret key with: npx wrangler secret put
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_7yPFpTXv7-WAo82acYwjxQ_dDOjCUZH"
   }
 }
