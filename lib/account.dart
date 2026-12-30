@@ -132,7 +132,7 @@ class AccountScreen extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 16),
-        Center(child: _Avatar(photo)),
+        Center(child: Avatar(photo)),
         const SizedBox(height: 16),
         Text(name.isEmpty ? 'Add your name' : name,
             textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
@@ -191,16 +191,12 @@ class AccountScreen extends StatelessWidget {
               final saved = await showDialog<bool>(
                 context: context,
                 barrierDismissible: false,
-                builder: (_) => _EditProfile(
-                    (
-                      firstName: firstName,
-                      lastName: lastName,
-                      mobile: mobile,
-                      photo: photo,
-                    ),
-                    save,
-                    onUpload,
-                    pick),
+                builder: (_) => _EditProfile((
+                  firstName: firstName,
+                  lastName: lastName,
+                  mobile: mobile,
+                  photo: photo,
+                ), save, onUpload, pick),
               );
               if (context.mounted && saved == true) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -496,16 +492,17 @@ bool validPhoto(String value) {
       uri.userInfo.isEmpty;
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar(this.photo);
+class Avatar extends StatelessWidget {
+  const Avatar(this.photo, {super.key, this.radius = 52});
   final String photo;
+  final double radius;
 
   @override
   Widget build(BuildContext context) => CircleAvatar(
-        radius: 52,
+        radius: radius,
         foregroundImage: validPhoto(photo) ? NetworkImage(photo) : null,
         onForegroundImageError: validPhoto(photo) ? (_, __) {} : null,
-        child: const Icon(Icons.person_outline, size: 52),
+        child: Icon(Icons.person_outline, size: radius),
       );
 }
 
@@ -585,7 +582,7 @@ class _EditProfileState extends State<_EditProfile> {
         content: Form(
             key: form,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              _Avatar(photo),
+              Avatar(photo),
               if (uploading) ...[
                 const SizedBox(height: 12),
                 const LinearProgressIndicator(semanticsLabel: 'Adding photo'),
@@ -643,8 +640,9 @@ class _EditProfileState extends State<_EditProfile> {
                 decoration: const InputDecoration(
                     labelText: 'Mobile number (WhatsApp)',
                     errorMaxLines: 3,
-                    helperText: 'Traders see your name and number only after '
-                        'everyone accepts a trade.',
+                    helperText:
+                        'Other traders see your name and photo. They see '
+                        'your number only after everyone accepts a trade.',
                     helperMaxLines: 3),
                 onChanged: (value) => mobile = value.trim(),
                 validator: validateMobile,

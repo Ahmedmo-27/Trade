@@ -10,6 +10,7 @@ class ListingDetailScreen extends StatelessWidget {
     required this.item,
     required this.details,
     this.wants,
+    this.owner,
     this.onOffer,
     this.actions,
   });
@@ -20,6 +21,9 @@ class ListingDetailScreen extends StatelessWidget {
   /// What the owner asks for in return. Null inside a proposal.
   final String? wants;
 
+  /// Links to the owner's profile. Null hides it.
+  final Widget? owner;
+
   /// Starts a trade for this item. Null hides the button.
   final VoidCallback? onOffer;
 
@@ -28,7 +32,8 @@ class ListingDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Item details'), actions: actions),
-        body: ListingDetails(item: item, details: details, wants: wants),
+        body: ListingDetails(
+            item: item, details: details, wants: wants, owner: owner),
         bottomNavigationBar: onOffer == null
             ? null
             : ActionBar(actions: [
@@ -48,11 +53,13 @@ class ListingDetails extends StatelessWidget {
     required this.item,
     required this.details,
     this.wants,
+    this.owner,
   });
 
   final String item;
   final ItemDetails details;
   final String? wants;
+  final Widget? owner;
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +107,10 @@ class ListingDetails extends StatelessWidget {
         if (details.summary.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(details.summary, style: text.titleMedium),
+        ],
+        if (owner case final owner?) ...[
+          const SizedBox(height: 16),
+          owner,
         ],
         if (details.faults case final faults?) ...[
           const SizedBox(height: 16),

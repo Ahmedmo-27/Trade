@@ -7,8 +7,8 @@ import 'listing.dart';
 import 'proposals/proposal_repository.dart';
 
 /// Someone to report or block, and where the user met them: a listing or a
-/// proposal, never both. Traders have no public names, so [name] is for menus,
-/// such as "Trader 2", and [label] for the blocked list.
+/// proposal, never both. [name] is for menus until the real name is known, such
+/// as "Trader 2", and [label] is for the blocked list.
 typedef Subject = ({
   String userId,
   String name,
@@ -31,6 +31,25 @@ class ChatMessage {
   final String senderId;
   final String body;
   final DateTime sentAt;
+}
+
+/// What signed-in traders see about each other.
+class TraderProfile {
+  const TraderProfile({this.name, this.photo, this.reports = 0});
+
+  factory TraderProfile.fromJson(Map<String, dynamic> json) => TraderProfile(
+        name: json['name'] as String?,
+        photo: json['photo'] as String?,
+        reports: json['reports'] as int,
+      );
+
+  final String? name;
+
+  /// A storage key. See [photoUrl].
+  final String? photo;
+
+  /// How many people reported this trader, reviewed or not.
+  final int reports;
 }
 
 class Report {
@@ -89,6 +108,11 @@ abstract interface class Community {
 
   Future<void> report(Subject subject, String reason, String details);
 
+  Future<TraderProfile> trader(String userId);
+
+  /// Only the active ones.
+  Future<List<Listing>> listingsOf(String userId);
+
   Future<bool> isAdmin();
 
   /// The open reports, oldest first. Empty unless the user is an admin.
@@ -109,6 +133,18 @@ final blockedProvider =
   retry: _noRetry,
 );
 
+final traderProvider =
+    FutureProvider.autoDispose.family<TraderProfile, (Community, String)>(
+  (ref, key) => key.$1.trader(key.$2),
+  retry: _noRetry,
+);
+
+final traderListingsProvider =
+    FutureProvider.autoDispose.family<List<Listing>, (Community, String)>(
+  (ref, key) => key.$1.listingsOf(key.$2),
+  retry: _noRetry,
+);
+
 final isAdminProvider = FutureProvider.autoDispose.family<bool, Community>(
   (ref, community) => community.isAdmin(),
   retry: _noRetry,
@@ -120,8 +156,8 @@ final reportsProvider =
   retry: _noRetry,
 );
 
-final messagesProvider = StreamProvider.autoDispose
-    .family<List<ChatMessage>, (Community, String)>(
+final messagesProvider =
+    StreamProvider.autoDispose.family<List<ChatMessage>, (Community, String)>(
   (ref, chat) => chat.$1.messages(chat.$2),
   retry: _noRetry,
 );
@@ -198,6 +234,14 @@ class ApiCommunity implements Community {
       });
 
   @override
+  Future<TraderProfile> trader(String userId) async => TraderProfile.fromJson(
+      await _api.call('GET', '/traders/$userId') as Map<String, dynamic>);
+
+  @override
+  Future<List<Listing>> listingsOf(String userId) async =>
+      (await _rows('/traders/$userId/listings')).map(Listing.fromJson).toList();
+
+  @override
   Future<bool> isAdmin() async =>
       (await _api.call('GET', '/admin') as Map<String, dynamic>)['admin']
           as bool;
@@ -249,7 +293,8 @@ class ApiCommunity implements Community {
     chat = StreamController(
       onListen: () {
         timer = Timer.periodic(_chatInterval, (_) => load());
-        sent = _sent.stream.where((id) => id == proposalId).listen((_) => load());
+        sent =
+            _sent.stream.where((id) => id == proposalId).listen((_) => load());
         load();
       },
       onCancel: () {
@@ -264,13 +309,12 @@ class ApiCommunity implements Community {
   @override
   Future<void> send(String proposalId, String body) async {
     try {
-      await _api
-          .call('POST', '/proposals/$proposalId/messages', body: {'body': body});
+      await _api.call('POST', '/proposals/$proposalId/messages',
+          body: {'body': body});
     } on ApiException catch (error) {
       // Row Level Security: the trade closed, or one of them blocked the other.
       if (error.code == '42501') {
-        throw const ProposalException(
-            "You can't send messages in this trade.");
+        throw const ProposalException("You can't send messages in this trade.");
       }
       rethrow;
     }

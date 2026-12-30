@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../chat_screen.dart';
 import '../community.dart';
 import '../safety.dart';
+import '../trader.dart';
 import 'proposal.dart';
 import 'proposal_repository.dart';
 import 'proposal_widgets.dart';
@@ -22,7 +23,7 @@ class ProposalDetailScreen extends StatefulWidget {
   final String currentUserId;
   final ProposalRepository repository;
 
-  /// Null hides the chat.
+  /// Null hides the chat and the traders' profiles.
   final Community? community;
 
   @override
@@ -59,8 +60,9 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             spacing: 12,
             children: [
-              Text('${_proposal.cash > 0 ? 'They offered ${_proposal.cash} EGP. '
-                  'Enter the new total. ' : ''}'
+              Text(
+                  '${_proposal.cash > 0 ? 'They offered ${_proposal.cash} EGP. '
+                      'Enter the new total. ' : ''}'
                   'You accept the trade at this amount, and they can accept or '
                   'decline. You can ask once.'),
               CashField(
@@ -197,18 +199,20 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
         'Marked as done.');
   }
 
+  /// Until the real name is known.
+  String _nameOf(String userId) {
+    final trade = _proposal.participants;
+    final index = trade.indexWhere((p) => p.userId == userId);
+    return trade[index].name ?? 'Trader ${index + 1}';
+  }
+
   Future<void> _openChat(Community community) async {
     final trade = _proposal.participants;
-    String nameOf(String userId) {
-      final index = trade.indexWhere((p) => p.userId == userId);
-      return trade[index].name ?? 'Trader ${index + 1}';
-    }
-
     final markDone = await Navigator.of(context).push(MaterialPageRoute<bool>(
       builder: (chat) => ChatScreen(
         community: community,
         proposalId: _proposal.id,
-        nameOf: nameOf,
+        nameOf: _nameOf,
         readOnly: switch (_proposal.status) {
           ProposalStatus.pending || ProposalStatus.agreed => null,
           _ => 'This proposal is closed, so the chat is too.',
@@ -226,7 +230,7 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
                 if (trader.userId != widget.currentUserId)
                   (
                     userId: trader.userId,
-                    name: nameOf(trader.userId),
+                    name: _nameOf(trader.userId),
                     label: 'Owner of ${trader.item}',
                     listingId: null,
                     proposalId: _proposal.id,
@@ -344,6 +348,7 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
             participants: _proposal.participants,
             currentUserId: widget.currentUserId,
             status: _proposal.status,
+            community: widget.community,
           ),
           if (widget.community case final community?) ...[
             const SizedBox(height: 16),
@@ -352,6 +357,15 @@ class _ProposalDetailScreenState extends State<ProposalDetailScreen> {
               icon: const Icon(Icons.chat_bubble_outline),
               label: const Text('Chat'),
             ),
+            for (final trader in trade)
+              if (trader.userId != widget.currentUserId) ...[
+                const SizedBox(height: 8),
+                TraderTile(
+                  community: community,
+                  userId: trader.userId,
+                  fallback: _nameOf(trader.userId),
+                ),
+              ],
           ],
           if (agreed) ...[
             const SizedBox(height: 16),

@@ -1,6 +1,6 @@
 # Trade demonstration and acceptance checks
 
-The app talks only to the Node server, which keeps its data in Supabase. The shared Trade project already has the migrations up to extra cash. README.md covers the new one for photos. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
+The app talks only to the Node server, which keeps its data in Supabase. The shared Trade project already has the migrations up to extra cash. README.md covers the newer ones for photos and trader profiles. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
 
 Source base is GitHub 8df8916 plus the changes in this package. Use a clean Supabase test project. Keep the earlier database and its listings untouched. Run the migrations in name order. Unless a check says otherwise, enter the same area for every listing, because Matches needs a place in common.
 
@@ -23,7 +23,7 @@ A listing now has a category, brand and model, details for that category, what i
 | Offer a Canon EOS R50 (Like new) for any phone. From another account offer a used phone for any camera, Like new or better. | Both accounts see a direct match. Editing the camera to Used removes it. |
 | Create an account. | First name, last name and a mobile number that works on WhatsApp are required. |
 | Confirm or accept a trade from an account with no usable mobile number. | The app asks for the names and number. Cancel sends nothing. |
-| Open the trade before and after the last person accepts. | Names, phone numbers and Message on WhatsApp appear only once it is Agreed. The button opens a chat with that trader. |
+| Open the trade before and after the last person accepts. | Names show from the start. Phone numbers and Message on WhatsApp appear only once it is Agreed. The button opens a chat with that trader. |
 | Tap Mark as done from each account. | The trade stays Agreed and counts who is done. After the last one it shows Done. |
 
 Done is worked out from the receipts. The database status stays agreed, so older builds can still open the inbox. An agreed trade cannot be cancelled in the app.
@@ -70,6 +70,17 @@ Favorites, blocks, messages and reports are separate tables with Row Level Secur
 | Decline the offer and open Chat. | The messages remain, but nobody can write. |
 | Block a trader from a listing or a chat. | Neither account sees the other's listings. Shared pending offers expire. Unblock is in Account. |
 | Report a listing, then open Account as an admin. | Reports lists it. Remove listing withdraws it. Other accounts have no Reports entry. |
+
+## Trader profiles
+
+Signed-in traders see each other's name, photo, active listings and how many people reported them. trader_profile in 20261231230000_trader_profiles.sql returns only that: never the phone number, who reported them or why. The count includes reports no admin has reviewed. Run the migration, then deploy the server, then release the app. Without the first two the app shows Trader 2 and so on.
+
+| Check | Expected observation |
+| --- | --- |
+| Open a trade and its chat before anyone accepts. | Real names, and photos where one is set. No phone number. |
+| Tap a trader on a listing, a trade or a chat message. | Their profile shows the reports and active listings. From a listing, their other items can be offered on. |
+| Report the same trader twice from one account, then once from another. | The profile says Reported by 2 traders. |
+| Open a listing as a guest. | There is no link to the owner. |
 
 ## Code walkthrough
 

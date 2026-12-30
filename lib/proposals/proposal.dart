@@ -39,7 +39,7 @@ class TradeParticipant {
   final int listingVersion;
   final String item;
 
-  /// Null until the schema has display names (KAN-36).
+  /// Null from the server. The screens read names from traderProvider.
   final String? name;
 
   /// The item as it was when the trade was proposed.

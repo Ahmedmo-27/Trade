@@ -7,6 +7,7 @@ import 'community.dart';
 import 'notifications.dart';
 import 'proposals/proposal_repository.dart';
 import 'proposals/proposal_widgets.dart';
+import 'trader.dart';
 
 /// The conversation about one proposal.
 class ChatScreen extends ConsumerStatefulWidget {
@@ -15,6 +16,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     required this.community,
     required this.proposalId,
     required this.nameOf,
+    this.showProfiles = true,
     this.readOnly,
     this.actions = const [],
   });
@@ -22,8 +24,11 @@ class ChatScreen extends ConsumerStatefulWidget {
   final Community community;
   final String proposalId;
 
-  /// The name shown above another trader's message.
+  /// The name above another trader's message until their real one is known.
   final String Function(String userId) nameOf;
+
+  /// Off for an admin, who sees each trader's part in the report instead.
+  final bool showProfiles;
 
   /// Why nobody can write here. Null shows the text field.
   final String? readOnly;
@@ -72,8 +77,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget _bubble(ChatMessage message) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final mine = message.senderId == widget.community.userId;
-    return Align(
+    final sender = message.senderId;
+    final mine = sender == widget.community.userId;
+    final showProfile = !mine && widget.showProfiles;
+    final fallback = mine ? 'You' : widget.nameOf(sender);
+    final name = showProfile
+        ? ref.watch(traderProvider((widget.community, sender))).value?.name ??
+            fallback
+        : fallback;
+    final bubble = Align(
       alignment: mine
           ? AlignmentDirectional.centerEnd
           : AlignmentDirectional.centerStart,
@@ -91,8 +103,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${mine ? 'You' : widget.nameOf(message.senderId)} · '
-              '${listedAgo(message.sentAt, DateTime.now())}',
+              '$name · ${listedAgo(message.sentAt, DateTime.now())}',
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: colors.onSurfaceVariant),
             ),
@@ -100,6 +111,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           ],
         ),
       ),
+    );
+    if (!showProfile) return bubble;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IconButton(
+          tooltip: 'View $name\'s profile',
+          padding: EdgeInsets.zero,
+          icon: TraderAvatar(widget.community, sender),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => TraderScreen(
+              community: widget.community,
+              userId: sender,
+              fallback: fallback,
+            ),
+          )),
+        ),
+        Expanded(child: bubble),
+      ],
     );
   }
 

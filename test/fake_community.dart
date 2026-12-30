@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:trade/community.dart';
+import 'package:trade/listing.dart';
 
 class FakeCommunity implements Community {
   FakeCommunity([this.userId = 'ahmed']);
@@ -52,6 +53,18 @@ class FakeCommunity implements Community {
     _write();
     sentReports.add((subject, reason, details));
   }
+
+  /// A missing profile fails to load.
+  Map<String, TraderProfile> profiles = {};
+  List<Listing> traderListings = [];
+
+  @override
+  Future<TraderProfile> trader(String userId) async =>
+      profiles[userId] ?? (throw StateError('offline'));
+
+  @override
+  Future<List<Listing>> listingsOf(String userId) async =>
+      [...traderListings.where((row) => row.owner == userId)];
 
   @override
   Future<bool> isAdmin() async => admin;

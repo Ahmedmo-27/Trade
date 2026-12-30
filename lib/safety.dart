@@ -30,13 +30,16 @@ class SafetyMenu extends ConsumerWidget {
   /// The screen shows something the user can no longer see, so leave it.
   final VoidCallback onBlocked;
 
-  Future<void> _report(BuildContext context, Subject subject) async {
+  Future<void> _report(
+      BuildContext context, WidgetRef ref, Subject subject) async {
     final sent = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _ReportDialog(community, subject),
     );
     if (sent != true || !context.mounted) return;
+    // The profile counts reports.
+    ref.invalidate(traderProvider((community, subject.userId)));
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Report sent. An admin will look at it.')));
   }
@@ -80,23 +83,38 @@ class SafetyMenu extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      PopupMenuButton<VoidCallback>(
-        tooltip: 'Report or block',
-        onSelected: (action) => action(),
-        itemBuilder: (_) => [
-          for (final subject in subjects) ...[
-            PopupMenuItem(
-              value: () => _report(context, subject),
-              child: Text('Report ${subject.name}'),
-            ),
-            PopupMenuItem(
-              value: () => _block(context, ref, subject),
-              child: Text('Block ${subject.name}'),
-            ),
-          ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final named = [
+      for (final subject in subjects)
+        (
+          userId: subject.userId,
+          name: ref
+                  .watch(traderProvider((community, subject.userId)))
+                  .value
+                  ?.name ??
+              subject.name,
+          label: subject.label,
+          listingId: subject.listingId,
+          proposalId: subject.proposalId,
+        ),
+    ];
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'Report or block',
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        for (final subject in named) ...[
+          PopupMenuItem(
+            value: () => _report(context, ref, subject),
+            child: Text('Report ${subject.name}'),
+          ),
+          PopupMenuItem(
+            value: () => _block(context, ref, subject),
+            child: Text('Block ${subject.name}'),
+          ),
         ],
-      );
+      ],
+    );
+  }
 }
 
 class _ReportDialog extends StatefulWidget {
@@ -155,8 +173,7 @@ class _ReportDialogState extends State<_ReportDialog> {
                     for (final reason in reportReasons)
                       DropdownMenuItem(value: reason, child: Text(reason)),
                   ],
-                  onChanged:
-                      _sending ? null : (reason) => _reason = reason,
+                  onChanged: _sending ? null : (reason) => _reason = reason,
                   validator: (reason) =>
                       reason == null ? 'Choose a reason' : null,
                 ),
