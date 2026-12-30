@@ -1,16 +1,18 @@
 # Trade · MIU Mobile Programming
 
-The shared Trade project already has all the migrations, including favorites, chat, reports and extra cash. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
+The app talks only to the Node server in server/. The server keeps its data in Supabase: the database, the accounts and the photos.
+
+The shared Trade project already has the migrations up to 20261231120000_trade_cash.sql. 20261231200000_photo_storage.sql is new: run it there once. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
 
 This source package builds on GITODE/mobile-devolpment-project commit 8df8916. It includes the Android wrapper from the local Flutter SDK. Keep the generated project files as supplied.
 
 ## Test database
 
-Use a new Supabase test project with email authentication enabled. In SQL Editor run the files in supabase/migrations in name order: 20261216000000_listings.sql, 20261217200000_proposals.sql, 20261229210000_listing_details.sql, 20261229230000_listing_specs.sql, 20261230000000_open_offers.sql, 20261230120000_listing_destination.sql, 20261230180000_guest_browsing.sql, 20261231000000_community.sql, then 20261231120000_trade_cash.sql. The first two are fresh-install migrations. The later ones only add to them and keep existing listings and proposals. If tables already exist, stop and compare them first. Never install the old stand-in schema or reset a shared database.
+Use a new Supabase test project with email authentication enabled. In SQL Editor run the files in supabase/migrations in name order: 20261216000000_listings.sql, 20261217200000_proposals.sql, 20261229210000_listing_details.sql, 20261229230000_listing_specs.sql, 20261230000000_open_offers.sql, 20261230120000_listing_destination.sql, 20261230180000_guest_browsing.sql, 20261231000000_community.sql, 20261231120000_trade_cash.sql, then 20261231200000_photo_storage.sql. The first two are fresh-install migrations. The later ones only add to them and keep existing listings and proposals. If tables already exist, stop and compare them first. Never install the old stand-in schema or reset a shared database.
 
 ## Windows and Android
 
-Use Flutter 3.47.4, Android SDK and Node 22. Open PowerShell in the extracted trade directory. Copy client.example.json to client.json. Fill in the hosted project's URL and publishable key only. Never place a service-role key in Flutter. The debug APK embeds its build settings.
+Use Flutter 3.47.4, Android SDK and Node 22. Open PowerShell in the extracted trade directory. Copy client.example.json to client.json and set SERVER_URL to the Node server: http://10.0.2.2:3000 for a server on this computer and the Android emulator, or an HTTPS address for a real phone. No Supabase key goes in Flutter. The debug APK embeds its build settings.
 
     flutter doctor
     .\tool\verify.ps1 -CheckOnly
@@ -21,9 +23,23 @@ Replace emulator-5554 with the actual emulator ID. Omit -DeviceId to build witho
 
     flutter run --dart-define-from-file=client.json
 
+## Node server
+
+Copy server/.env.example to server/.env and enter the Supabase URL and publishable key. Then start the server and leave the terminal open.
+
+    npm --prefix server start
+
+It needs Node 22 and no packages. server/app.mjs lists every route. Each request goes to Supabase as the signed-in user, so Row Level Security still decides what they can see and change. The secret key is only for notifications and tool/copy-photos.mjs.
+
+To host it, run the same command with the same settings on any Node host. It is also set up for Cloudflare.
+
+    npx wrangler deploy --config server/wrangler.jsonc
+
+Supabase limits sign-ins and refreshes for each IP address, and all users now share the server's. That is enough for a class demo. Raise the limits under Authentication > Rate Limits for more users.
+
 ## iPhone
 
-GitHub Actions builds the iPhone app on a Mac (.github/workflows/ios-ipa.yml). It builds what is pushed, not uncommitted changes. Save client.json as a repository secret once, and again whenever it changes. SERVER_URL must be empty or an HTTPS address.
+GitHub Actions builds the iPhone app on a Mac (.github/workflows/ios-ipa.yml). It builds what is pushed, not uncommitted changes. Save client.json as a repository secret once, and again whenever it changes. SERVER_URL must be an HTTPS address.
 
     Get-Content client.json -Raw | gh secret set CLIENT_JSON --repo GITODE/mobile-devolpment-project
 
@@ -35,13 +51,15 @@ With a free Apple ID the app stops opening after 7 days. Install it again to ren
 
 ## Listing photos
 
-Photos are stored in the Cloudflare R2 bucket trade-listing-photos. The app never holds R2 keys. It uploads through the Worker in worker/, which checks the Supabase sign-in, accepts JPEG, PNG or WebP up to 5 MB and returns a key. Listings store those keys. Anyone with a photo's link can view it. The app uses the deployed Worker by default. Add --dart-define=PHOTOS_URL=... to use another one. Redeploy after a change with this command.
+The app uploads photos to the Node server, which checks that they are JPEG, PNG or WebP up to 5 MB and stores them in the listing-photos bucket in Supabase Storage. This needs supabase/migrations/20261231200000_photo_storage.sql. Listings store the photo's key. Anyone with a photo's link can view it.
 
-    npx wrangler deploy --config worker/wrangler.jsonc
+Older photos were kept on Cloudflare. After the migration, set SUPABASE_SECRET_KEY in server/.env and copy them once.
+
+    node --env-file=server/.env tool/copy-photos.mjs
 
 ## Demo listings
 
-tool/demo fills the marketplace for a presentation. The listings go into whichever project client.json names, where everyone using it can see them.
+tool/demo fills the marketplace for a presentation. The listings go through the server client.json names, where everyone using it can see them. Set the SERVER_URL environment variable to use another one, such as http://localhost:3000.
 
 1. Optional: add more photos to tool/demo/photos, named after the item, such as clean-code.jpg. The ones there are free to use with credit: see CREDITS.md. A name added to credits.json is shown in the listing's description. Items without one show their category icon. Use only photos you may publish. Add them before the first run, because a listing that is already published is skipped.
 2. Run this command. It creates an account for everyone in people.json, then publishes the items from their area. Running it again adds only what is missing.
@@ -72,17 +90,9 @@ Reports appear under Account for admins only. To make someone an admin, create t
 
 This needs supabase/migrations/20261231120000_trade_cash.sql. In a two-person trade, the trader making the offer can add cash in EGP. The listing owner can instead ask once for a higher total, which the first trader then accepts or declines. The app only records the amount. The traders pay each other when they swap.
 
-## Proposal transport
+## Server tests
 
-The default client.example.json uses the Supabase Flutter SDK directly. The authenticated client calls create_proposal and respond_to_proposal. To use Ahmed's proxy instead, set SERVER_URL in client.json and start the server in a separate terminal. Copy server/.env.example to server/.env and configure the same project URL and publishable key. Use http://10.0.2.2:3000 for a debug Android emulator or HTTPS for a real phone.
-
-    npm --prefix server start
-
-The proxy is also deployed as a Cloudflare Worker at https://trade-server.ahmed2303479.workers.dev. Use that address as SERVER_URL on a real phone. Redeploy after a change with this command.
-
-    npx wrangler deploy --config server/wrangler.jsonc
-
-The proxy runs on Node 22 without additional packages. Use npm --prefix server ci for the multi-account database tests. These tests create accounts and require a separate local Supabase environment with the migrations applied, Docker running and local credentials in server/.env. Never point the account tests at a shared project.
+The server tests need no packages or network. The multi-account tests need npm --prefix server ci, and a separate local Supabase environment with the migrations applied, Docker running and local credentials in server/.env.e2e. They create accounts, so never point them at a shared project.
 
     npm --prefix server test
     npm --prefix server run test:e2e
@@ -98,4 +108,4 @@ Run the isolated database suite from the project root with Node 22.
 
 The suite runs all migrations on an in-memory PostgreSQL engine. It simulates four user identities and checks permissions and trade decisions. It does not contact a hosted database or validate real email delivery. The separate server/e2e suite needs local Supabase.
 
-The optional Build-Trade.cmd launcher is specific to the original Windows machine. On another computer, use the Flutter commands above. Use the installed Android SDK and a writable Flutter SDK. Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in client.json. Leave SERVER_URL empty for direct database calls.
+The optional Build-Trade.cmd launcher is specific to the original Windows machine. On another computer, use the Flutter commands above. Use the installed Android SDK and a writable Flutter SDK. Set SERVER_URL in client.json.

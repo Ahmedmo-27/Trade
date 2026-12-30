@@ -84,7 +84,7 @@ Files: `lib/proposals/proposal.dart`, `proposal_repository.dart`, `proposal_prev
 
 ### 2. KAN-45 (D2): secure creation and decisions. Due 20 Dec, needs KAN-36
 
-Files: one new migration under `supabase/migrations/`, `lib/proposals/supabase_proposal_repository.dart`.
+Files: one new migration under `supabase/migrations/`, `lib/proposals/api_proposal_repository.dart`.
 The repository sends writes to the server, at the `SERVER_URL` build setting.
 
 `create_proposal(listing_ids, versions)`:

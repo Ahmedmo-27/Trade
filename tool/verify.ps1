@@ -24,7 +24,7 @@ try {
   }
   Invoke-TradeCheck node @('server/handler.test.mjs')
   Invoke-TradeCheck node @('server/app.test.mjs')
-  Invoke-TradeCheck node @('worker/index.test.mjs')
+  Invoke-TradeCheck node @('server/push.test.mjs')
   Invoke-TradeCheck flutter @('pub', 'get')
   Invoke-TradeCheck flutter @('analyze', '--no-pub', '--no-fatal-infos')
   # Parallel test files hung when the PC ran low on disk space and memory.
@@ -35,20 +35,11 @@ try {
 
   $config = 'client.json'
   if (-not (Test-Path -LiteralPath $config)) {
-    throw 'Copy client.example.json to client.json and enter the public test project settings.'
+    throw 'Copy client.example.json to client.json and enter the Node server address.'
   }
   $settings = Get-Content $config -Raw | ConvertFrom-Json
-  $extra = $settings.PSObject.Properties.Name | Where-Object {
-    $_ -notin @('SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','SERVER_URL')
-  }
-  if ($extra -or $settings.SUPABASE_PUBLISHABLE_KEY -cnotmatch '^sb_publishable_[a-zA-Z0-9_-]+$' -or
-      $settings.SUPABASE_PUBLISHABLE_KEY -match 'YOUR_KEY' -or
-      $settings.SUPABASE_URL -notmatch '^https://[a-z0-9-]+\.supabase\.co/?$' -or
-      $settings.SUPABASE_URL -match 'YOUR-PROJECT') {
-    throw 'Expected a hosted Supabase URL and a publishable key only. Check client.json.'
-  }
-  if ($settings.SERVER_URL -and $settings.SERVER_URL -notmatch '^https://|^http://10\.0\.2\.2:\d+$') {
-    throw 'Use HTTPS or the Android emulator host for the proposal server.'
+  if ($settings.SERVER_URL -notmatch '^https://|^http://10\.0\.2\.2:\d+$') {
+    throw 'Set SERVER_URL to an HTTPS address, or http://10.0.2.2:3000 for the Android emulator.'
   }
   Invoke-TradeCheck flutter @('build', 'apk', '--debug', '--no-pub', "--dart-define-from-file=$config")
   $apk = 'build\app\outputs\flutter-apk\app-debug.apk'

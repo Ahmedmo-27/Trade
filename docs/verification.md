@@ -1,6 +1,6 @@
 # Trade demonstration and acceptance checks
 
-The shared Trade project already has all the migrations, including favorites, chat, reports and extra cash. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
+The app talks only to the Node server, which keeps its data in Supabase. The shared Trade project already has the migrations up to extra cash. README.md covers the new one for photos. Do not rerun them there, and do not use supabase db push, because its recorded version numbers differ from the filenames. The app uses app_listings, proposals and app_proposal_participants. Earlier listings and proposals remain in separate legacy tables and will not appear in this client. Use the fresh installation instructions below only for a separate test database.
 
 Source base is GitHub 8df8916 plus the changes in this package. Use a clean Supabase test project. Keep the earlier database and its listings untouched. Run the migrations in name order. Unless a check says otherwise, enter the same area for every listing, because Matches needs a place in common.
 
@@ -66,18 +66,18 @@ Favorites, blocks, messages and reports are separate tables with Row Level Secur
 | Check | Expected observation |
 | --- | --- |
 | Tap the heart on an item, then open Saved. Try it as a guest. | The item is in Saved, also on another phone with the same account. A guest is asked to sign in. |
-| Send an offer and open Chat from both accounts. | Messages appear on both phones without refreshing. A third account cannot read them. |
+| Send an offer and open Chat from both accounts. | Messages appear on both phones without refreshing, within a few seconds. A third account cannot read them. |
 | Decline the offer and open Chat. | The messages remain, but nobody can write. |
 | Block a trader from a listing or a chat. | Neither account sees the other's listings. Shared pending offers expire. Unblock is in Account. |
 | Report a listing, then open Account as an admin. | Reports lists it. Remove listing withdraws it. Other accounts have no Reports entry. |
 
 ## Code walkthrough
 
-Lab 7 covers the email forms, Supabase sign-up, password login, and logout. Login pushes a new registration route. A registration without a session returns to the login screen with the email filled in. AccountGate observes the session and replaces the whole navigator on an account change.
+Lab 7 covers the email forms, sign-up, password login, and logout. Login pushes a new registration route. A registration without a session returns to the login screen with the email filled in. AccountGate observes the session and replaces the whole navigator on an account change.
 
-Lecture 6 distinguishes short-lived widget state from shared state. The selected tab, validation messages and pending button state belong to their widgets. Supabase owns the shared session. Listings uses an interface so tests can replace the database with an in-memory list.
+Lecture 6 distinguishes short-lived widget state from shared state. The selected tab, validation messages and pending button state belong to their widgets. Api in lib/api.dart owns the shared session. Listings uses an interface so tests can replace the database with an in-memory list.
 
-Lecture 5 covers HTTP and JSON. Listing.fromJson parses rows. The matching algorithm groups active listings by wanted item and follows the give-to-next direction. Proposal previews send listing IDs and versions. The database checks availability again before committing. The Node proxy and the direct Supabase client both use the same two database functions.
+Lecture 5 covers HTTP and JSON. Listing.fromJson parses rows. The matching algorithm groups active listings by wanted item and follows the give-to-next direction. Proposal previews send listing IDs and versions. The database checks availability again before committing. The app sends every request to the Node server with the http package, and the server calls the database functions.
 
 Lab 6 covers Riverpod. listingsProvider in lib/listing_store.dart loads the listings that the Listings and Matches tabs share, and proposalsProvider in lib/proposals/proposal_repository.dart loads the inbox. Screens watch them for loading, error and data, and refresh them after a change. DraftsNotifier in lib/drafts.dart holds the unfinished listings and saves them on the phone with SharedPreferences, as one JSON list for each account. Save draft creates or updates a draft, the Listings tab reads them, and the bin icon deletes one. Publishing a draft removes it from the phone.
 
@@ -88,7 +88,7 @@ The included in-memory HTTP handler tests do not execute PostgreSQL. The account
 ## Team interfaces and state transitions
 
 - KAN-36. Listings.load returns active listings plus the caller's own rows. Listing.fromJson maps owner_id, have, want, status and version. Creation starts at version 1. An owner can withdraw an active listing. Only unanimous agreement commits it. Either change increments the version and invalidates affected pending trades.
-- KAN-37. Lab7_Supabase_Auth covers signUp, signInWithPassword, currentUser and signOut. Login validates input before submitting. AccountGate listens for session changes. A different user ID gets a new navigator, so Back cannot expose the last user's proposal.
+- KAN-37. Lab7_Supabase_Auth covers the same steps. Here lib/api.dart sends them to the Node server, which calls Supabase Auth, and keeps the session on the phone with SharedPreferences. Login validates input before submitting. AccountGate listens for session changes. A different user ID gets a new navigator, so Back cannot expose the last user's proposal.
 - KAN-38. Lecture 4 covers form fields and navigation. The layout lab covers scrollable lists. MarketScreen opens a preview before sending a proposal. findTrades emits ordered TradeParticipant objects. Each gives to the next, including the last person giving back to the first. ProposalRepository.create receives matching arrays of listing IDs and versions. list reads the inbox. respond records a decision. Pending becomes agreed after unanimous acceptance, declined after a rejection, or expired after a listing changes.
 - KAN-39. For an independent direct demo, create a fresh book for a headset and a headset for a book using different accounts. Accept the preview and check availability from both accounts. For the three-person demo use the first three rows in fixtures.json. Use the fourth row to demonstrate competition. Keep the shared demo data separate from the disposable SQL test.
 
